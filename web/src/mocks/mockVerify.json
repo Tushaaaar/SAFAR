@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "SAFAR-2026-0001": {
+      "valid": true,
+      "reason": "OK",
+      "touristCode": "SAFAR-2026-0001",
+      "fullName": "Emily Watson",
+      "photoUrl": null,
+      "status": "ACTIVE",
+      "expiresAt": "2027-12-31T23:59:59Z"
+    }
+  }
+}
