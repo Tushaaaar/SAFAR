@@ -1,0 +1,58 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+*.iml
+.vscode/
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pem
+*.key
+
+# Uploads & Runtime Data
+uploads/
+backend/uploads/
+
+# Java / Maven
+target/
+backend/target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+.mvn/timing.properties
+!.mvn/wrapper/maven-wrapper.jar
+
+# Node / Web
+node_modules/
+web/node_modules/
+web/dist/
+web/dist-ssr/
+*.local
+npm-debug.log*
+
+# Hardhat / Contracts
+contracts/node_modules/
+contracts/cache/
+contracts/artifacts/
+contracts/typechain-types/
+contracts/ignition/deployments/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+android/.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex

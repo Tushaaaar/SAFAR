@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgis/postgis:18-3.6
+    container_name: safar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-safar}
+      POSTGRES_USER: ${POSTGRES_USER:-safar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-safar123}
+    ports:
+      - "5432:5432"
+    volumes:
+      - safar_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-safar} -d ${POSTGRES_DB:-safar}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  safar_pgdata:
