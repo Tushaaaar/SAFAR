@@ -39,6 +39,7 @@ public class OperatorVerifyController {
         return evaluateStub(manualCode, "MANUAL_CODE");
     }
 
+    // shortcut: Day 1 stub accepts unsigned QR prefixes without DB logging; replace with VerifyService + QrTokenSigner + TouristLookupService + 32-char scanned_code cap on Day 2.
     private VerifyTouristResponse evaluateStub(String normalizedCode, String verificationMethod) {
         if (SEED_TOURIST_CODE.equals(normalizedCode)) {
             return new VerifyTouristResponse(

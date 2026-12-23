@@ -49,6 +49,17 @@ function getInitials(fullName) {
     .join('');
 }
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '');
+
+function resolvePhotoUrl(photoUrl) {
+  if (!photoUrl) {
+    return null;
+  }
+  return photoUrl.startsWith('/') && !photoUrl.startsWith('//')
+    ? `${API_BASE_URL}${photoUrl}`
+    : photoUrl;
+}
+
 function formatExpiry(isoString) {
   if (!isoString) {
     return '—';
@@ -85,10 +96,8 @@ export default function VerifyTouristPage() {
     setPhotoFailed(false);
 
     try {
-      const isSignedQr = candidate.includes('.');
       const response = await verifyTourist({
-        qrPayload: isSignedQr ? candidate : null,
-        touristCode: isSignedQr ? null : candidate,
+        input: candidate,
         actionType,
       });
       setResult(response);
@@ -121,6 +130,8 @@ export default function VerifyTouristPage() {
         guidance: 'This credential could not be cleared. Do not proceed with check-in or handover.',
       }
     : null;
+
+  const resolvedPhotoUrl = resolvePhotoUrl(result?.photoUrl);
 
   return (
     <div>
@@ -343,9 +354,9 @@ export default function VerifyTouristPage() {
 
               <div style={{ padding: '1.4rem 1.35rem' }}>
                 <div style={{ display: 'flex', gap: '1.15rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {result.photoUrl && !photoFailed ? (
+                  {resolvedPhotoUrl && !photoFailed ? (
                     <img
-                      src={result.photoUrl}
+                      src={resolvedPhotoUrl}
                       alt={`Verified photo for ${result.fullName}`}
                       onError={() => setPhotoFailed(true)}
                       style={{
