@@ -1,0 +1,70 @@
+name: SAFAR CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  backend-test:
+    name: Backend Maven Test (Java 25 + PostGIS 18-3.6)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: safar
+          POSTGRES_USER: safar
+          POSTGRES_PASSWORD: safar123
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U safar -d safar"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25 LTS
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run Maven tests
+        working-directory: backend
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/safar
+          DB_USER: safar
+          DB_PASSWORD: safar123
+        run: mvn -B test
+
+  web-build:
+    name: Web Vite Build (Node 26 LTS)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 26 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build production bundle
+        working-directory: web
+        run: npm run build

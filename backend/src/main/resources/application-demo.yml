@@ -1,0 +1,6 @@
+# Live-judging demo profile with shortened geo-fence and signal-loss timers.
+safar:
+  deviation:
+    seconds: 15
+  signal-loss:
+    seconds: 30
