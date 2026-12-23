@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SAFAR — Tourist Safety &amp; Zero-PII Verification Portal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --safar-navy: #0f2942;
+        --safar-navy-deep: #091a2b;
+        --safar-navy-soft: #173a5c;
+        --safar-green: #059669;
+        --safar-green-bg: #ecfdf5;
+        --safar-green-border: #6ee7b7;
+        --safar-amber: #d97706;
+        --safar-amber-bg: #fffbeb;
+        --safar-amber-border: #fcd34d;
+        --safar-red: #dc2626;
+        --safar-red-bg: #fef2f2;
+        --safar-red-border: #fca5a5;
+        --safar-bg: #f3f6fa;
+        --safar-surface: #ffffff;
+        --safar-border: #d5e0ec;
+        --safar-ink: #0b1b2b;
+        --safar-muted: #4b6075;
+        --font-display: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+        --font-body: 'Public Sans', 'Segoe UI', system-ui, sans-serif;
+        --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+      }
+
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--safar-bg);
+        color: var(--safar-ink);
+        font-family: var(--font-body);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      button, input, select {
+        font-family: inherit;
+      }
+
+      .safar-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .safar-navbar {
+        background: var(--safar-navy);
+        color: #ffffff;
+        border-bottom: 3px solid #1e4976;
+        position: sticky;
+        top: 0;
+        z-index: 1000;
+      }
+
+      .safar-navbar-inner {
+        max-width: 1360px;
+        margin: 0 auto;
+        padding: 0.7rem 1.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+
+      .safar-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        text-decoration: none;
+      }
+
+      .safar-crest {
+        width: 34px;
+        height: 34px;
+        border-radius: 6px;
+        background: #173a5c;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        display: grid;
+        place-items: center;
+        font-family: var(--font-mono);
+        font-weight: 700;
+        font-size: 0.82rem;
+        letter-spacing: 0.04em;
+        color: #7dd3fc;
+      }
+
+      .safar-brand-title {
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 1.05rem;
+        letter-spacing: 0.03em;
+        line-height: 1.1;
+      }
+
+      .safar-brand-sub {
+        font-size: 0.72rem;
+        color: #b4c8dc;
+        letter-spacing: 0.02em;
+      }
+
+      .safar-nav-links {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-wrap: wrap;
+      }
+
+      .safar-nav-link {
+        text-decoration: none;
+        color: #d6e4f2;
+        font-size: 0.86rem;
+        font-weight: 600;
+        padding: 0.42rem 0.75rem;
+        border-radius: 6px;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .safar-nav-link:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+      }
+
+      .safar-nav-link.active {
+        background: #ffffff;
+        color: var(--safar-navy);
+      }
+
+      .safar-nav-controls {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+      }
+
+      .safar-user-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.3rem 0.65rem;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        font-size: 0.8rem;
+      }
+
+      .safar-mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .safar-main {
+        flex: 1;
+        width: 100%;
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 1.5rem 1.25rem 2.5rem;
+      }
+
+      .safar-card {
+        background: var(--safar-surface);
+        border: 1px solid var(--safar-border);
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(15, 41, 66, 0.06);
+      }
+
+      .safar-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        padding: 0.24rem 0.62rem;
+        border-radius: 999px;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        border: 1px solid transparent;
+      }
+
+      .safar-badge-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+
+      .safar-badge--green {
+        color: var(--safar-green);
+        background: var(--safar-green-bg);
+        border-color: var(--safar-green-border);
+      }
+
+      .safar-badge--amber {
+        color: var(--safar-amber);
+        background: var(--safar-amber-bg);
+        border-color: var(--safar-amber-border);
+      }
+
+      .safar-badge--red {
+        color: var(--safar-red);
+        background: var(--safar-red-bg);
+        border-color: var(--safar-red-border);
+      }
+
+      .safar-badge--navy {
+        color: var(--safar-navy);
+        background: #e8eff7;
+        border-color: #b8cce0;
+      }
+
+      .safar-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        padding: 0.62rem 1rem;
+        border-radius: 7px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      }
+
+      .safar-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .safar-btn:focus-visible,
+      .safar-input:focus-visible,
+      .safar-select:focus-visible,
+      .safar-nav-link:focus-visible {
+        outline: 2px solid #0284c7;
+        outline-offset: 2px;
+      }
+
+      .safar-btn-primary {
+        background: var(--safar-navy);
+        color: #ffffff;
+      }
+
+      .safar-btn-primary:hover:not(:disabled) {
+        background: var(--safar-navy-soft);
+      }
+
+      .safar-btn-ghost {
+        background: transparent;
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.28);
+        padding: 0.35rem 0.65rem;
+        font-size: 0.8rem;
+      }
+
+      .safar-btn-ghost:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+      .safar-btn-outline {
+        background: #ffffff;
+        color: var(--safar-navy);
+        border-color: var(--safar-border);
+      }
+
+      .safar-btn-outline:hover:not(:disabled) {
+        background: #f0f5fa;
+      }
+
+      .safar-label {
+        display: block;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--safar-ink);
+        margin-bottom: 0.35rem;
+      }
+
+      .safar-input,
+      .safar-select {
+        width: 100%;
+        padding: 0.62rem 0.78rem;
+        border: 1px solid #b9c8d8;
+        border-radius: 7px;
+        background: #ffffff;
+        color: var(--safar-ink);
+        font-size: 0.92rem;
+      }
+
+      .safar-page-header {
+        margin-bottom: 1.25rem;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+
+      .safar-eyebrow {
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--safar-muted);
+        margin: 0 0 0.25rem;
+      }
+
+      .safar-h1 {
+        font-family: var(--font-display);
+        font-size: 1.55rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--safar-navy);
+        margin: 0;
+      }
+
+      .safar-lead {
+        margin: 0.3rem 0 0;
+        color: var(--safar-muted);
+        font-size: 0.92rem;
+      }
+
+      .safar-verify-grid {
+        display: grid;
+        grid-template-columns: minmax(310px, 380px) minmax(0, 1fr);
+        gap: 1.25rem;
+        align-items: start;
+      }
+
+      @media (max-width: 900px) {
+        .safar-verify-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media print {
+        .safar-navbar {
+          display: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
