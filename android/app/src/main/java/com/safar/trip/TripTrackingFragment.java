@@ -23,18 +23,16 @@ import com.safar.data.api.RetrofitClient;
 import com.safar.tracking.LocationTrackingService;
 import com.safar.tracking.TrackingManager;
 import com.safar.utils.PermissionHelper;
-import java.util.ArrayList;
 
 public class TripTrackingFragment extends Fragment {
     private TextView status;
     private EditText backendUrlInput;
     private TrackingManager trackingManager;
 
-    private final ActivityResultLauncher<String[]> permissionLauncher =
+    private final ActivityResultLauncher<String[]> fineLocationLauncher =
         registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
             if (PermissionHelper.hasLocation(requireContext())) {
-                maybeRequestBackgroundLocation();
-                startServiceIfReady();
+                requestBackgroundOrNext();
             } else {
                 status.setText("Location permission denied. Enable it in Settings to track.");
                 Toast.makeText(requireContext(), "Location permission is required.", Toast.LENGTH_LONG).show();
@@ -48,6 +46,17 @@ public class TripTrackingFragment extends Fragment {
                     "Background location ('Allow all the time') is recommended for screen-off tracking.",
                     Toast.LENGTH_LONG).show();
             }
+            requestNotificationOrStart();
+        });
+
+    private final ActivityResultLauncher<String> notificationPermissionLauncher =
+        registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            if (!granted) {
+                Toast.makeText(requireContext(),
+                    "Notifications permission is recommended to display the tracking status.",
+                    Toast.LENGTH_LONG).show();
+            }
+            startServiceIfReady();
         });
 
     @Override
@@ -92,27 +101,31 @@ public class TripTrackingFragment extends Fragment {
     }
 
     private void requestPermissionsAndStart() {
-        ArrayList<String> permissions = new ArrayList<>();
         if (!PermissionHelper.hasLocation(requireContext())) {
-            permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
-            permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION);
-        }
-        if (Build.VERSION.SDK_INT >= 33 && !PermissionHelper.hasNotifications(requireContext())) {
-            permissions.add(Manifest.permission.POST_NOTIFICATIONS);
-        }
-        if (permissions.isEmpty()) {
-            maybeRequestBackgroundLocation();
-            startServiceIfReady();
+            fineLocationLauncher.launch(new String[] {
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            });
         } else {
-            permissionLauncher.launch(permissions.toArray(new String[0]));
+            requestBackgroundOrNext();
         }
     }
 
-    private void maybeRequestBackgroundLocation() {
+    private void requestBackgroundOrNext() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            && PermissionHelper.hasLocation(requireContext())
             && !PermissionHelper.hasBackgroundLocation(requireContext())) {
             backgroundPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION);
+        } else {
+            requestNotificationOrStart();
+        }
+    }
+
+    private void requestNotificationOrStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && !PermissionHelper.hasNotifications(requireContext())) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+        } else {
+            startServiceIfReady();
         }
     }
 

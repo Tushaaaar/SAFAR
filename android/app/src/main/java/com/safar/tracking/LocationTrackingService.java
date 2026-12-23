@@ -7,6 +7,10 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.location.Location;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.os.Build;
 import android.os.IBinder;
 import androidx.annotation.Nullable;
@@ -26,6 +30,8 @@ public class LocationTrackingService extends Service {
     private TrackingManager manager;
     private String activeTripId;
     private boolean updatesRegistered = false;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback networkCallback;
 
     private final LocationCallback callback = new LocationCallback() {
         @Override
@@ -74,6 +80,30 @@ public class LocationTrackingService extends Service {
         }
         manager = new TrackingManager(this);
         helper = new LocationHelper(this);
+        registerNetworkFlushCallback();
+    }
+
+    private void registerNetworkFlushCallback() {
+        connectivityManager = getSystemService(ConnectivityManager.class);
+        if (connectivityManager == null) {
+            return;
+        }
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network network) {
+                if (manager != null) {
+                    manager.flushPendingAsync();
+                }
+            }
+        };
+        NetworkRequest request = new NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build();
+        try {
+            connectivityManager.registerNetworkCallback(request, networkCallback);
+        } catch (SecurityException ignored) {
+            // ACCESS_NETWORK_STATE is declared in the manifest; ignore if restricted by OEM.
+        }
     }
 
     @Override
@@ -133,6 +163,13 @@ public class LocationTrackingService extends Service {
         updatesRegistered = false;
         if (helper != null) {
             helper.removeUpdates(callback);
+        }
+        if (connectivityManager != null && networkCallback != null) {
+            try {
+                connectivityManager.unregisterNetworkCallback(networkCallback);
+            } catch (IllegalArgumentException ignored) {
+                // Callback was not registered.
+            }
         }
         super.onDestroy();
     }

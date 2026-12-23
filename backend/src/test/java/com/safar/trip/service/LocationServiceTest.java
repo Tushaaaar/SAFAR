@@ -8,9 +8,11 @@ import com.safar.trip.dto.LocationBatchRequest;
 import com.safar.trip.dto.LocationPingRequest;
 import com.safar.trip.entity.LocationPing;
 import com.safar.trip.repository.LocationPingRepository;
+import com.safar.trip.repository.TripRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -25,8 +27,19 @@ class LocationServiceTest {
     @Mock
     private LocationPingRepository repository;
 
+    @Mock
+    private TripRepository tripRepository;
+
+    @Mock
+    private TrackingConsentProvider consentProvider;
+
     @InjectMocks
     private LocationService service;
+
+    @BeforeEach
+    void allowConsentByDefault() {
+        lenient().when(consentProvider.isTrackingAllowed()).thenReturn(true);
+    }
 
     @Test
     void ingestSinglePingWithNullTripIdAndVerifyJtsCoordinatesAndSrid() {
@@ -94,5 +107,33 @@ class LocationServiceTest {
         assertEquals(2, result.received());
         assertEquals(0, result.saved());
         assertEquals(2, result.duplicates());
+    }
+
+    @Test
+    void rejectsBatchWhenTrackingConsentIsDisabled() {
+        when(consentProvider.isTrackingAllowed()).thenReturn(false);
+        LocationBatchRequest batch = new LocationBatchRequest(List.of(
+            new LocationPingRequest(UUID.randomUUID(), null, 25.5, 91.8, 5.0, 0.0, Instant.now())
+        ));
+
+        assertThrows(TrackingConsentDeniedException.class, () -> service.ingest(batch));
+        verifyNoInteractions(repository, tripRepository);
+    }
+
+    @Test
+    void updatesTripLastPingAtWhenTripIdIsPresent() {
+        UUID tripId = UUID.randomUUID();
+        UUID pingId = UUID.randomUUID();
+        Instant ts = Instant.parse("2026-12-23T10:05:00Z");
+
+        when(repository.existsByClientPingId(pingId)).thenReturn(false);
+        when(repository.save(any(LocationPing.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        LocationService.IngestResult result = service.ingest(new LocationBatchRequest(List.of(
+            new LocationPingRequest(pingId, tripId, 25.5788, 91.8933, 6.0, 3.0, ts)
+        )));
+
+        assertEquals(1, result.saved());
+        verify(tripRepository).updateLastPingAtIfGreater(tripId, ts);
     }
 }

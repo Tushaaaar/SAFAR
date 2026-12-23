@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.safar.trip.service.LocationService;
+import com.safar.trip.service.TrackingConsentDeniedException;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -113,5 +114,20 @@ class LocationControllerValidationTest {
                 .content(body))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void returnsForbiddenWhenTrackingConsentDenied() throws Exception {
+        when(locationService.ingest(any()))
+            .thenThrow(new TrackingConsentDeniedException("Tracking consent is disabled"));
+        String body = """
+            {"pings":[{"clientPingId":"%s","lat":25.5788,"lng":91.8933,"recordedAt":"2026-12-23T10:00:00Z"}]}
+            """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(post("/api/tourist/locations")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error").value("TRACKING_CONSENT_DENIED"));
     }
 }

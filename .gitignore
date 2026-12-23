@@ -1,0 +1,23 @@
+# Gradle & Android generated files
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+.idea/
+*.iml
+captures/
+.navigation/
+output.json
+
+# Maven & Java
+backend/target/
+*.log
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp

@@ -15,6 +15,10 @@ public class MainNavActivity extends AppCompatActivity {
 
         BottomNavigationView bottomNav = findViewById(R.id.bottom_navigation);
         bottomNav.setOnItemSelectedListener(item -> {
+            if (item.getItemId() == R.id.nav_sos) {
+                new SosBottomSheet().show(getSupportFragmentManager(), SosBottomSheet.TAG);
+                return false;
+            }
             Fragment selected = fragmentForNavId(item.getItemId());
             if (selected == null) return false;
             getSupportFragmentManager().beginTransaction()
@@ -30,13 +34,11 @@ public class MainNavActivity extends AppCompatActivity {
 
     private Fragment fragmentForNavId(int itemId) {
         if (itemId == R.id.nav_digital_id) {
-            return PlaceholderSlotFragment.newInstance("Digital ID", "Digital Tourist ID & QR slot (Member 1/2 integration).");
+            return new DigitalIdFragment();
         } else if (itemId == R.id.nav_trip) {
             return new TripTrackingFragment();
-        } else if (itemId == R.id.nav_sos) {
-            return PlaceholderSlotFragment.newInstance("SOS", "Emergency SOS slot (Member 4 integration).");
         } else if (itemId == R.id.nav_alerts) {
-            return PlaceholderSlotFragment.newInstance("Alerts", "Safety & geofence alerts slot (Member 3/4 integration).");
+            return new AlertsFragment();
         }
         return null;
     }

@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS trips (
     id UUID PRIMARY KEY,
     status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
     route geometry(LineString, 4326),
+    last_ping_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -13,6 +14,7 @@ CREATE TABLE IF NOT EXISTS location_pings (
     client_ping_id UUID NOT NULL UNIQUE,
     trip_id UUID NULL REFERENCES trips(id) ON DELETE SET NULL,
     recorded_at TIMESTAMPTZ NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     accuracy_m DOUBLE PRECISION,
     speed_mps DOUBLE PRECISION,
     location geometry(Point, 4326) NOT NULL,

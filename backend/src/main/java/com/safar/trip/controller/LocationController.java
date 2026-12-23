@@ -2,6 +2,7 @@ package com.safar.trip.controller;
 
 import com.safar.trip.dto.LocationBatchRequest;
 import com.safar.trip.service.LocationService;
+import com.safar.trip.service.TrackingConsentDeniedException;
 import jakarta.validation.Valid;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
@@ -44,6 +45,14 @@ public class LocationController {
         return ResponseEntity.badRequest().body(Map.of(
             "error", "MALFORMED_REQUEST",
             "message", "Malformed JSON, UUID, or timestamp format"
+        ));
+    }
+
+    @ExceptionHandler(TrackingConsentDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleConsentDenied(TrackingConsentDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+            "error", "TRACKING_CONSENT_DENIED",
+            "message", ex.getMessage()
         ));
     }
 
