@@ -211,7 +211,11 @@ public class IncidentService {
     }
 
     private String normalizeActor(String actor) {
-        return (actor == null || actor.isBlank()) ? "system" : actor.trim();
+        if (actor == null || actor.isBlank()) {
+            return "system";
+        }
+        String trimmed = actor.trim();
+        return trimmed.length() > 64 ? trimmed.substring(0, 64) : trimmed;
     }
 
     private void runAfterCommit(Runnable action) {

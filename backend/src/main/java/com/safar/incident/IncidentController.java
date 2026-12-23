@@ -1,5 +1,6 @@
 package com.safar.incident;
 
+import com.safar.auth.AuthPrincipal;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -49,8 +50,7 @@ public class IncidentController {
             @Valid @RequestBody CreateIncidentRequest request,
             Authentication authentication
     ) {
-        String actor = authentication != null ? authentication.getName() : "system";
-        IncidentResponse created = incidentService.createIncident(request, actor);
+        IncidentResponse created = incidentService.createIncident(request, resolveActor(authentication));
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -60,9 +60,8 @@ public class IncidentController {
             @RequestBody(required = false) UpdateIncidentStatusRequest request,
             Authentication authentication
     ) {
-        String actor = authentication != null ? authentication.getName() : "system";
         String note = request != null ? request.note() : null;
-        return ResponseEntity.ok(incidentService.acknowledgeIncident(id, actor, note));
+        return ResponseEntity.ok(incidentService.acknowledgeIncident(id, resolveActor(authentication), note));
     }
 
     @PostMapping("/{id}/resolve")
@@ -71,9 +70,8 @@ public class IncidentController {
             @RequestBody(required = false) UpdateIncidentStatusRequest request,
             Authentication authentication
     ) {
-        String actor = authentication != null ? authentication.getName() : "system";
         String note = request != null ? request.note() : null;
-        return ResponseEntity.ok(incidentService.resolveIncident(id, actor, note));
+        return ResponseEntity.ok(incidentService.resolveIncident(id, resolveActor(authentication), note));
     }
 
     @PatchMapping("/{id}/status")
@@ -82,7 +80,16 @@ public class IncidentController {
             @Valid @RequestBody UpdateIncidentStatusRequest request,
             Authentication authentication
     ) {
-        String actor = authentication != null ? authentication.getName() : "system";
-        return ResponseEntity.ok(incidentService.updateIncidentStatus(id, request.status(), actor, request.note()));
+        return ResponseEntity.ok(incidentService.updateIncidentStatus(id, request.status(), resolveActor(authentication), request.note()));
+    }
+
+    private String resolveActor(Authentication authentication) {
+        if (authentication == null) {
+            return "system";
+        }
+        if (authentication.getPrincipal() instanceof AuthPrincipal principal) {
+            return principal.username();
+        }
+        return authentication.getName();
     }
 }
