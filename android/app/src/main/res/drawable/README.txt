@@ -1,1 +1,0 @@
-Drawable resources can be added here by the team UI owner.\n
