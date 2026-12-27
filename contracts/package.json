@@ -1,0 +1,18 @@
+{
+  "name": "safar-contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SAFAR zero-PII Tourist ID smart contract registry (Hardhat 3 + Solidity 0.8.36)",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "compile": "hardhat compile",
+    "node": "hardhat node --hostname 0.0.0.0",
+    "deploy": "node scripts/deploy.js"
+  },
+  "devDependencies": {
+    "hardhat": "^3.0.0"
+  }
+}
