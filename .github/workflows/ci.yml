@@ -1,0 +1,97 @@
+name: SAFAR CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  backend-test:
+    name: Backend Maven Test (Java 25 + PostGIS 18-3.6)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: imresamu/postgis:18-3.6-bookworm
+        env:
+          POSTGRES_DB: safar
+          POSTGRES_USER: safar
+          POSTGRES_PASSWORD: safar123
+          PGDATA: /var/lib/postgresql/18/docker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U safar -d safar"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25 LTS
+        if: hashFiles('backend/pom.xml') != ''
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run Maven tests
+        if: hashFiles('backend/pom.xml') != ''
+        working-directory: backend
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/safar
+          DB_USER: safar
+          DB_PASSWORD: safar123
+          SAFAR_TEST_USE_EXISTING_DB: "true"
+        run: mvn -B test
+
+  web-build:
+    name: Web Vite Build (Node 24 LTS)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24 LTS
+        if: hashFiles('web/package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install and build web bundle
+        if: hashFiles('web/package.json') != ''
+        working-directory: web
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+          npm run build
+
+  contracts-compile:
+    name: Hardhat 3 Solidity 0.8.36 Compile
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24 LTS
+        if: hashFiles('contracts/package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Compile Solidity contracts
+        if: hashFiles('contracts/package.json') != ''
+        working-directory: contracts
+        run: |
+          npm install --no-audit --no-fund
+          npx hardhat compile
