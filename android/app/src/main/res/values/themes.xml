@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Safar" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
+        <item name="colorPrimary">@color/safar_teal</item>
+        <item name="colorPrimaryVariant">@color/safar_teal_dark</item>
+        <item name="colorOnPrimary">@color/safar_surface</item>
+    </style>
+</resources>
