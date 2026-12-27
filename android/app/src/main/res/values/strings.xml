@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SAFAR Tourist Safety</string>
+    <string name="tab_digital_id">Digital ID</string>
+    <string name="tab_bookings">Bookings</string>
+    <string name="tab_tracking">Live GPS</string>
+    <string name="tab_alerts_sos">SOS &amp; PIN</string>
+</resources>

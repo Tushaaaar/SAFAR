@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="safar_teal">#0F766E</color>
+    <color name="safar_teal_dark">#115E59</color>
+    <color name="safar_danger">#DC2626</color>
+    <color name="safar_navy">#0F172A</color>
+    <color name="safar_surface">#FFFFFF</color>
+</resources>
