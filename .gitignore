@@ -1,0 +1,75 @@
+# Secrets & Local Env (NEVER commit)
+.env
+.env.*
+!.env.example
+web/.env
+web/.env.*
+!web/.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+google-services.json
+
+# Local Planning, AI Agent Rules & Personal Team Docs (shared privately)
+_archive/
+exports/
+AGENTS.md
+CLAUDE.md
+PRD.md
+IMPLEMENTATION_PLAN.md
+DAY1_TASKS.md
+MEMBER_*.md
+*.pdf
+
+# Runtime Uploads & Local Data
+uploads/
+backend/uploads/
+pgdata/
+
+# Backend (Java 25 / Maven)
+target/
+backend/target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+!.mvn/wrapper/maven-wrapper.jar
+
+# Web & Contracts (Node 26 / Vite 8 / Hardhat 3)
+node_modules/
+web/node_modules/
+web/dist/
+web/dist-ssr/
+contracts/node_modules/
+contracts/artifacts/
+contracts/cache/
+contracts/typechain-types/
+contracts/ignition/deployments/
+npm-debug.log*
+*.local
+
+# Android (Gradle / Android Studio — attach release APK to GitHub Release, not git)
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+android/.idea/
+android/.cxx/
+android/*.iml
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+
+# IDEs & OS
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

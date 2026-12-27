@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: imresamu/postgis:18-3.6-bookworm
+    container_name: safar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-safar}
+      POSTGRES_USER: ${POSTGRES_USER:-safar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-safar123}
+      PGDATA: /var/lib/postgresql/18/docker
+    ports:
+      - "5432:5432"
+    volumes:
+      - safar_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-safar} -d ${POSTGRES_DB:-safar}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  hardhat:
+    image: node:24-alpine
+    container_name: safar-hardhat
+    working_dir: /app
+    volumes:
+      - ./contracts:/app
+      - safar_hardhat_nm:/app/node_modules
+    ports:
+      - "8545:8545"
+    command: >
+      sh -c "npm install --no-audit --no-fund &&
+             npx hardhat compile &&
+             (npx hardhat node --hostname 0.0.0.0 &) &&
+             sleep 4 &&
+             node scripts/deploy.js &&
+             tail -f /dev/null"
+
+volumes:
+  safar_pgdata:
+  safar_hardhat_nm:

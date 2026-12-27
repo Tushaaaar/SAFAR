@@ -1,0 +1,5 @@
+safar:
+  deviation:
+    seconds: 15
+  signal-loss:
+    seconds: 30
