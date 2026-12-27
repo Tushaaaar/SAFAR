@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.safar'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.safar"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "3.3.0"
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
+    implementation 'androidx.fragment:fragment:1.8.6'
+
+    // Razorpay Official Android Checkout SDK
+    implementation 'com.razorpay:checkout:1.6.41'
+
+    // OpenStreetMap Offline/Free Tile Engine (setUserAgentValue before MapView inflate!)
+    implementation 'org.osmdroid:osmdroid-android:6.1.20'
+
+    // Fused Location & Foreground Telemetry
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
+
+    // Offline QR Rendering & Scanning
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+
+    // Room Offline GPS Ping Queue
+    implementation 'androidx.room:room-runtime:2.8.3'
+    annotationProcessor 'androidx.room:room-compiler:2.8.3'
+
+    // Retrofit + OkHttp REST Client
+    implementation 'com.squareup.retrofit2:retrofit:2.11.0'
+    implementation 'com.squareup.retrofit2:converter-gson:2.11.0'
+    implementation 'com.squareup.okhttp3:logging-interceptor:4.12.0'
+
+    testImplementation 'junit:junit:4.13.2'
+}
