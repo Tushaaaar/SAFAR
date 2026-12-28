@@ -38,7 +38,10 @@ class RequestIdFilterTest {
         filter.doFilter(req, res, (r, s) -> {});
 
         String echoed = res.getHeader(RequestIdFilter.HEADER_NAME);
-        assertThat(echoed).isNotBlank().doesNotContain("\r", "\n", "bad");
+        assertThat(echoed)
+                .isNotBlank()
+                .doesNotContain("\r", "\n", "header")
+                .matches("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
         assertThat(MDC.get(RequestIdFilter.MDC_KEY)).isNull();
     }
 }
