@@ -40,7 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtAuthFilter.class,
         UserStatusCache.class,
         LoginRateLimitFilter.class,
-        GlobalExceptionHandler.class
+        GlobalExceptionHandler.class,
+        VerifyService.class
 })
 class OperatorVerifyControllerTest {
 
