@@ -31,7 +31,9 @@ public class DefaultTouristLookupService implements TouristLookupService {
         if (touristId == null) {
             return Optional.empty();
         }
-        return touristProfileRepository.findById(touristId).map(this::toView);
+        return touristProfileRepository.findById(touristId)
+                .or(() -> touristProfileRepository.findByUserId(touristId))
+                .map(this::toView);
     }
 
     @Override
@@ -40,6 +42,7 @@ public class DefaultTouristLookupService implements TouristLookupService {
             return PinResult.INVALID;
         }
         return touristProfileRepository.findById(touristId)
+                .or(() -> touristProfileRepository.findByUserId(touristId))
                 .map(profile -> {
                     if (passwordEncoder.matches(rawPin, profile.getSafePinHash())) {
                         return PinResult.SAFE;
