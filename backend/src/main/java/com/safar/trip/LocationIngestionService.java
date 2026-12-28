@@ -93,6 +93,8 @@ public class LocationIngestionService {
             profileOpt = touristLookupService.findById(request.touristId());
         } else if (request.touristCode() != null && !request.touristCode().isBlank()) {
             profileOpt = touristLookupService.findByCode(request.touristCode());
+        } else if (fallbackUserId != null) {
+            profileOpt = touristLookupService.findById(fallbackUserId);
         }
 
         if (profileOpt.isPresent()) {
