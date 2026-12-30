@@ -155,15 +155,98 @@ public class MarketplaceService {
                 bookingCode
         );
 
-        BookingViewResponse view = new BookingViewResponse(
+        BookingViewResponse view = toBookingView(booking, listing, org);
+        return new CreateBookingResponse(view, order);
+    }
+
+    @Transactional
+    public VerifyPaymentResponse verifyBookingPayment(UUID userIdOrTouristId,
+                                                      UUID bookingId,
+                                                      VerifyPaymentRequest request) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+        UUID resolvedTouristId = touristLookupService.findById(userIdOrTouristId)
+                .map(TouristInternalView::id)
+                .orElse(userIdOrTouristId);
+        if (!booking.getTouristId().equals(resolvedTouristId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Booking does not belong to this tourist");
+        }
+
+        Listing listing = listingRepository.findById(booking.getListingId()).orElse(null);
+        OperatorOrg org = operatorOrgRepository.findById(booking.getOrgId()).orElse(null);
+        String category = listing != null ? listing.getCategory() : "HOTEL";
+
+        CommissionQuote quote = new CommissionQuote(
+                category,
+                booking.getGrossPaise(),
+                booking.getCommissionBps(),
+                booking.getCommissionPaise(),
+                booking.getGstPaise(),
+                booking.getTcsPaise(),
+                booking.getOperatorNetPaise()
+        );
+
+        com.safar.billing.PaymentVerifyResult verifyResult = paymentBillingService.verifyAndCapture(
+                booking.getId(),
+                booking.getTouristId(),
+                booking.getOrgId(),
+                quote,
+                request.gatewayOrderId().trim(),
+                request.gatewayPaymentId().trim(),
+                request.gatewaySignature().trim()
+        );
+
+        if (verifyResult.verified() && "PENDING_PAYMENT".equalsIgnoreCase(booking.getStatus())) {
+            booking.setStatus("CONFIRMED");
+            bookingRepository.save(booking);
+        }
+
+        return new VerifyPaymentResponse(toBookingView(booking, listing, org), verifyResult);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BookingViewResponse> listTouristBookings(UUID userIdOrTouristId) {
+        UUID touristId = touristLookupService.findById(userIdOrTouristId)
+                .map(TouristInternalView::id)
+                .orElse(userIdOrTouristId);
+        List<Booking> rows = bookingRepository.findByTouristIdOrderByCreatedAtDesc(touristId);
+        return mapBookingViews(rows);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BookingViewResponse> listOperatorBookings(UUID operatorUserId, String statusFilter) {
+        OperatorOrg org = operatorOrgRepository.findByOwnerUserId(operatorUserId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Operator organization not found"));
+        List<Booking> rows = bookingRepository.findByOrgIdOrderByCreatedAtDesc(org.getId());
+        if (statusFilter != null && !statusFilter.isBlank()) {
+            String upper = statusFilter.trim().toUpperCase(Locale.ROOT);
+            rows = rows.stream().filter(b -> upper.equalsIgnoreCase(b.getStatus())).toList();
+        }
+        return mapBookingViews(rows);
+    }
+
+    private List<BookingViewResponse> mapBookingViews(List<Booking> rows) {
+        Map<UUID, Listing> listings = listingRepository.findAllById(
+                rows.stream().map(Booking::getListingId).collect(Collectors.toSet())
+        ).stream().collect(Collectors.toMap(Listing::getId, Function.identity()));
+        Map<UUID, OperatorOrg> orgs = operatorOrgRepository.findAllById(
+                rows.stream().map(Booking::getOrgId).collect(Collectors.toSet())
+        ).stream().collect(Collectors.toMap(OperatorOrg::getId, Function.identity()));
+        return rows.stream()
+                .map(b -> toBookingView(b, listings.get(b.getListingId()), orgs.get(b.getOrgId())))
+                .toList();
+    }
+
+    private static BookingViewResponse toBookingView(Booking booking, Listing listing, OperatorOrg org) {
+        return new BookingViewResponse(
                 booking.getId(),
                 booking.getBookingCode(),
                 booking.getTouristId(),
                 booking.getOrgId(),
                 org != null ? org.getOrgName() : "SAFAR Verified Operator",
-                listing.getId(),
-                listing.getTitle(),
-                listing.getCategory(),
+                booking.getListingId(),
+                listing != null ? listing.getTitle() : "SAFAR Service",
+                listing != null ? listing.getCategory() : "HOTEL",
                 booking.getTripId(),
                 booking.getUnits(),
                 booking.getGrossPaise(),
@@ -175,7 +258,6 @@ public class MarketplaceService {
                 booking.getStatus(),
                 booking.getCreatedAt()
         );
-        return new CreateBookingResponse(view, order);
     }
 
     private static ListingResponse toListingResponse(Listing l, OperatorOrg org) {

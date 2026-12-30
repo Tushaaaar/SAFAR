@@ -27,15 +27,36 @@ public class VerifyService {
     private final TouristLookupService touristLookupService;
     private final VerificationLogRepository verificationLogRepository;
     private final byte[] qrHmacSecretBytes;
+    private final OperatorEscrowCoordinator escrowCoordinator;
 
     public VerifyService(
             TouristLookupService touristLookupService,
             VerificationLogRepository verificationLogRepository,
-            @Value("${safar.crypto.qr-hmac-secret:safar-dev-only-qr-hmac-secret-key}") String qrHmacSecret
+            String qrHmacSecret
+    ) {
+        this(touristLookupService, verificationLogRepository, qrHmacSecret, (OperatorEscrowCoordinator) null);
+    }
+
+    public VerifyService(
+            TouristLookupService touristLookupService,
+            VerificationLogRepository verificationLogRepository,
+            String qrHmacSecret,
+            OperatorEscrowCoordinator escrowCoordinator
     ) {
         this.touristLookupService = touristLookupService;
         this.verificationLogRepository = verificationLogRepository;
         this.qrHmacSecretBytes = qrHmacSecret.getBytes(StandardCharsets.UTF_8);
+        this.escrowCoordinator = escrowCoordinator;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public VerifyService(
+            TouristLookupService touristLookupService,
+            VerificationLogRepository verificationLogRepository,
+            @Value("${safar.crypto.qr-hmac-secret:safar-dev-only-qr-hmac-secret-key}") String qrHmacSecret,
+            Optional<OperatorEscrowCoordinator> escrowCoordinator
+    ) {
+        this(touristLookupService, verificationLogRepository, qrHmacSecret, escrowCoordinator.orElse(null));
     }
 
     @Transactional
@@ -123,6 +144,9 @@ public class VerifyService {
                 false
         );
         verificationLogRepository.save(log);
+        if (valid && tourist != null && escrowCoordinator != null) {
+            escrowCoordinator.onQrVerified(tourist.id(), operatorId, actionType, log.getId());
+        }
 
         return new VerifyTouristResponse(
                 valid,

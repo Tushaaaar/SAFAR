@@ -37,6 +37,7 @@ public class OtpService {
     private final TouristLookupService touristLookupService;
     private final PasswordEncoder passwordEncoder;
     private final SecretKeySpec aesKeySpec;
+    private final OperatorEscrowCoordinator escrowCoordinator;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public OtpService(
@@ -44,7 +45,18 @@ public class OtpService {
             VerificationLogRepository verificationLogRepository,
             TouristLookupService touristLookupService,
             PasswordEncoder passwordEncoder,
-            @Value("${safar.crypto.aes-key:safar-dev-only-aes256-key-32byte}") String aesKey
+            String aesKey
+    ) {
+        this(otpChallengeRepository, verificationLogRepository, touristLookupService, passwordEncoder, aesKey, (OperatorEscrowCoordinator) null);
+    }
+
+    public OtpService(
+            OtpChallengeRepository otpChallengeRepository,
+            VerificationLogRepository verificationLogRepository,
+            TouristLookupService touristLookupService,
+            PasswordEncoder passwordEncoder,
+            String aesKey,
+            OperatorEscrowCoordinator escrowCoordinator
     ) {
         this.otpChallengeRepository = otpChallengeRepository;
         this.verificationLogRepository = verificationLogRepository;
@@ -53,6 +65,19 @@ public class OtpService {
         byte[] raw = aesKey.getBytes(StandardCharsets.UTF_8);
         byte[] keyBytes = (raw.length == 16 || raw.length == 24 || raw.length == 32) ? raw : sha256(raw);
         this.aesKeySpec = new SecretKeySpec(keyBytes, "AES");
+        this.escrowCoordinator = escrowCoordinator;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OtpService(
+            OtpChallengeRepository otpChallengeRepository,
+            VerificationLogRepository verificationLogRepository,
+            TouristLookupService touristLookupService,
+            PasswordEncoder passwordEncoder,
+            @Value("${safar.crypto.aes-key:safar-dev-only-aes256-key-32byte}") String aesKey,
+            Optional<OperatorEscrowCoordinator> escrowCoordinator
+    ) {
+        this(otpChallengeRepository, verificationLogRepository, touristLookupService, passwordEncoder, aesKey, escrowCoordinator.orElse(null));
     }
 
     @Transactional
@@ -128,6 +153,10 @@ public class OtpService {
                     log.setOtpVerified(true);
                     verificationLogRepository.save(log);
                 });
+
+        if (escrowCoordinator != null) {
+            escrowCoordinator.onOtpVerified(challenge.getTouristId(), operatorUserId, challenge.getPurpose());
+        }
 
         return new OtpVerifyResponse(
                 true,
