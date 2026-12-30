@@ -25,7 +25,7 @@ class LedgerImmutabilityIntegrationTest {
 
     @Test
     void enforcesPostgreSqlAppendOnlyTriggerOnLedgerEntries() {
-        UUID bookingId = UUID.randomUUID();
+        UUID bookingId = UUID.fromString("66666666-6666-6666-6666-666666666601");
         CommissionQuote quote = commissionLedgerService.quote("HOTEL", 400_000L);
         commissionLedgerService.postBookingCaptureEntries(bookingId, "BK-TEST-IMMUTABLE", quote);
 
