@@ -43,4 +43,13 @@ public class MarketplaceListingController {
         UUID operatorId = principal != null ? principal.userId() : UUID.fromString("00000000-0000-0000-0000-000000000000");
         return marketplaceService.createOperatorListing(operatorId, request);
     }
+
+    @GetMapping("/api/operator/bookings")
+    public List<BookingViewResponse> listOperatorBookings(
+            @RequestParam(value = "status", required = false) String status,
+            @AuthenticationPrincipal AuthPrincipal principal
+    ) {
+        UUID operatorId = principal != null ? principal.userId() : UUID.fromString("00000000-0000-0000-0000-000000000000");
+        return marketplaceService.listOperatorBookings(operatorId, status);
+    }
 }

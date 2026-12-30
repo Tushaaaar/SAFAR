@@ -8,4 +8,8 @@ public interface BookingQueryService {
     Optional<UUID> findActiveBookingToHold(UUID touristId, UUID tripId);
     void attachTripToBooking(UUID bookingId, UUID tripId, UUID operatorUserId);
     void markTripBookingCompleted(UUID bookingId);
+
+    default Optional<UUID> findOrgIdByOwnerUserId(UUID ownerUserId) {
+        return Optional.empty();
+    }
 }
