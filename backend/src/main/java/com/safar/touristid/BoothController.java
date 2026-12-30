@@ -22,9 +22,18 @@ import java.util.List;
 public class BoothController {
 
     private final BoothTouristService boothTouristService;
+    private final ChainOutboxWorker chainOutboxWorker;
 
-    public BoothController(BoothTouristService boothTouristService) {
+    public BoothController(BoothTouristService boothTouristService,
+                           ChainOutboxWorker chainOutboxWorker) {
         this.boothTouristService = boothTouristService;
+        this.chainOutboxWorker = chainOutboxWorker;
+    }
+
+    @PostMapping("/outbox-sync")
+    public java.util.Map<String, Object> triggerOutboxSync() {
+        chainOutboxWorker.processPendingOutbox();
+        return java.util.Map.of("status", "SYNC_TRIGGERED");
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

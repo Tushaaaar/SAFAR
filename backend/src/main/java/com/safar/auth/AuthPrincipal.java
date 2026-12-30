@@ -1,5 +1,6 @@
 package com.safar.auth;
 
+import java.security.Principal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -9,5 +10,10 @@ public record AuthPrincipal(
         Role role,
         String subRole,
         Instant expiresAt
-) {
+) implements Principal {
+
+    @Override
+    public String getName() {
+        return username;
+    }
 }
