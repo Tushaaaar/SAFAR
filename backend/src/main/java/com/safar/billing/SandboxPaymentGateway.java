@@ -32,6 +32,10 @@ public class SandboxPaymentGateway {
         return computeHmacHex(sandboxSecretBytes, orderId + "|" + paymentId);
     }
 
+    public String signRawPayload(String rawPayload) {
+        return computeHmacHex(sandboxSecretBytes, rawPayload != null ? rawPayload : "");
+    }
+
     public boolean verifySignature(String orderId, String paymentId, String providedSignature) {
         if (orderId == null || paymentId == null || providedSignature == null || providedSignature.isBlank()) {
             return false;

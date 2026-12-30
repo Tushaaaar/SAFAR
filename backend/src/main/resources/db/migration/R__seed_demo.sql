@@ -1,4 +1,4 @@
--- seed-revision: 2
+-- seed-revision: 3
 -- SAFAR v3.3 Repeatable Deterministic Demo Seed (Guarded per table for out-of-order Flyway merges)
 
 DO $$
@@ -131,6 +131,89 @@ BEGIN
             TRUE
         )
         ON CONFLICT (id) DO NOTHING;
+    END IF;
+
+    IF to_regclass('public.bookings') IS NOT NULL
+        AND to_regclass('public.tourist_profiles') IS NOT NULL
+        AND to_regclass('public.listings') IS NOT NULL THEN
+        INSERT INTO bookings (
+            id, booking_code, tourist_id, org_id, listing_id, units,
+            gross_paise, commission_bps, commission_paise, gst_paise, tcs_paise, operator_net_paise, status
+        )
+        VALUES (
+            '66666666-6666-6666-6666-666666666601',
+            'BK-2026-000001',
+            '22222222-2222-2222-2222-222222222201',
+            '33333333-3333-3333-3333-333333333302',
+            '44444444-4444-4444-4444-444444444402',
+            1,
+            200000,
+            1200,
+            24000,
+            4320,
+            1000,
+            170680,
+            'CONFIRMED'
+        )
+        ON CONFLICT (id) DO NOTHING;
+    END IF;
+
+    IF to_regclass('public.payment_transactions') IS NOT NULL
+        AND to_regclass('public.bookings') IS NOT NULL THEN
+        INSERT INTO payment_transactions (
+            id, booking_id, tourist_id, gateway_mode, gateway_order_id, gateway_payment_id,
+            gateway_signature, amount_paise, currency, status, captured_at
+        )
+        VALUES (
+            '77777777-7777-7777-7777-777777777701',
+            '66666666-6666-6666-6666-666666666601',
+            '22222222-2222-2222-2222-222222222201',
+            'SANDBOX',
+            'order_sandbox_seed00000001',
+            'pay_sandbox_seed00000001',
+            'sandbox_sig_order_sandbox_seed00000001_pay_sandbox_seed00000001',
+            200000,
+            'INR',
+            'CAPTURED',
+            TIMESTAMPTZ '2026-12-27T01:00:00Z'
+        )
+        ON CONFLICT (id) DO NOTHING;
+    END IF;
+
+    IF to_regclass('public.ledger_entries') IS NOT NULL
+        AND to_regclass('public.bookings') IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM ledger_entries WHERE entry_group_id = '88888888-8888-8888-8888-888888888801'
+        ) THEN
+            INSERT INTO ledger_entries (entry_group_id, booking_id, account_code, debit_paise, credit_paise, note)
+            VALUES
+                ('88888888-8888-8888-8888-888888888801', '66666666-6666-6666-6666-666666666601', '1000_ESCROW_CASH',          200000, 0,      'Seed Cab capture BK-2026-000001'),
+                ('88888888-8888-8888-8888-888888888801', '66666666-6666-6666-6666-666666666601', '4000_SAFAR_COMMISSION_REV', 0,      24000,  'SAFAR 12% cab commission'),
+                ('88888888-8888-8888-8888-888888888801', '66666666-6666-6666-6666-666666666601', '2100_GST_PAYABLE',          0,      4320,   '18% GST on platform commission'),
+                ('88888888-8888-8888-8888-888888888801', '66666666-6666-6666-6666-666666666601', '2200_TCS_PAYABLE',          0,      1000,   '0.5% e-commerce TCS'),
+                ('88888888-8888-8888-8888-888888888801', '66666666-6666-6666-6666-666666666601', '2000_OPERATOR_PAYABLE',     0,      170680, 'Operator net escrow payable');
+        END IF;
+    END IF;
+
+    IF to_regclass('public.settlements') IS NOT NULL
+        AND to_regclass('public.bookings') IS NOT NULL THEN
+        INSERT INTO settlements (
+            id, booking_id, org_id, gross_paise, safar_commission_paise,
+            gst_paise, tcs_paise, operator_net_paise, status, invoice_no
+        )
+        VALUES (
+            '99999999-9999-9999-9999-999999999901',
+            '66666666-6666-6666-6666-666666666601',
+            '33333333-3333-3333-3333-333333333302',
+            200000,
+            24000,
+            4320,
+            1000,
+            170680,
+            'ESCROW_HELD',
+            'INV-2026-000001'
+        )
+        ON CONFLICT (booking_id) DO NOTHING;
     END IF;
 END
 $$;
