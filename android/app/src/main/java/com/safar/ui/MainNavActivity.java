@@ -1,8 +1,11 @@
 package com.safar.ui;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -14,12 +17,22 @@ import androidx.fragment.app.Fragment;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.safar.R;
+import com.safar.net.SessionManager;
 
 public class MainNavActivity extends AppCompatActivity {
+
+    private static final int MENU_SIGN_OUT = 1001;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        SessionManager session = new SessionManager(this);
+        if (!session.isLoggedIn()) {
+            redirectToLogin();
+            return;
+        }
+
         setContentView(R.layout.activity_main_nav);
 
         BottomNavigationView bottomNav = findViewById(R.id.bottom_nav);
@@ -44,6 +57,30 @@ public class MainNavActivity extends AppCompatActivity {
         if (savedInstanceState == null) {
             bottomNav.setSelectedItemId(R.id.nav_digital_id);
         }
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, MENU_SIGN_OUT, 0, "Sign Out");
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == MENU_SIGN_OUT) {
+            new SessionManager(this).clearSession();
+            redirectToLogin();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    private void redirectToLogin() {
+        Intent intent = new Intent();
+        intent.setClassName(this, "com.safar.ui.LoginActivity");
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
     }
 
     private void showTab(String fragmentClassName, String fallbackLabel) {
