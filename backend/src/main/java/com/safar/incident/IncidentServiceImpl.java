@@ -1,5 +1,7 @@
 package com.safar.incident;
 
+import com.safar.billing.PaymentBillingService;
+import com.safar.marketplace.BookingQueryService;
 import com.safar.touristid.PinResult;
 import com.safar.touristid.TouristInternalView;
 import com.safar.touristid.TouristLookupService;
@@ -8,6 +10,7 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,6 +36,12 @@ public class IncidentServiceImpl implements IncidentTriggerService {
     private static final List<String> ACTIVE_COMMAND_STATUSES = List.of("OPEN", "CALLING", "DISPATCHED");
     private static final Set<String> ALLOWED_STATUS_TRANSITIONS =
             Set.of("OPEN", "CALLING", "DISPATCHED", "RESOLVED", "FALSE_ALARM");
+    private static final Set<IncidentType> ESCROW_FREEZE_TYPES = Set.of(
+            IncidentType.SOS_POLICE,
+            IncidentType.SOS_AMBULANCE,
+            IncidentType.SILENT_DISTRESS,
+            IncidentType.PIN_LOCKOUT_ALERT
+    );
     private static final int MAX_PIN_ATTEMPTS = 3;
     private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory(new PrecisionModel(), 4326);
 
@@ -41,17 +50,44 @@ public class IncidentServiceImpl implements IncidentTriggerService {
     private final IncidentBroadcaster incidentBroadcaster;
     private final TouristLookupService touristLookupService;
     private final TripQueryService tripQueryService;
+    private final BookingQueryService bookingQueryService;
+    private final PaymentBillingService paymentBillingService;
 
     public IncidentServiceImpl(IncidentRepository incidentRepository,
                                IncidentEventRepository incidentEventRepository,
                                IncidentBroadcaster incidentBroadcaster,
                                TouristLookupService touristLookupService,
                                TripQueryService tripQueryService) {
+        this(incidentRepository, incidentEventRepository, incidentBroadcaster, touristLookupService, tripQueryService,
+                (BookingQueryService) null, (PaymentBillingService) null);
+    }
+
+    public IncidentServiceImpl(IncidentRepository incidentRepository,
+                               IncidentEventRepository incidentEventRepository,
+                               IncidentBroadcaster incidentBroadcaster,
+                               TouristLookupService touristLookupService,
+                               TripQueryService tripQueryService,
+                               BookingQueryService bookingQueryService,
+                               PaymentBillingService paymentBillingService) {
         this.incidentRepository = incidentRepository;
         this.incidentEventRepository = incidentEventRepository;
         this.incidentBroadcaster = incidentBroadcaster;
         this.touristLookupService = touristLookupService;
         this.tripQueryService = tripQueryService;
+        this.bookingQueryService = bookingQueryService;
+        this.paymentBillingService = paymentBillingService;
+    }
+
+    @Autowired
+    public IncidentServiceImpl(IncidentRepository incidentRepository,
+                               IncidentEventRepository incidentEventRepository,
+                               IncidentBroadcaster incidentBroadcaster,
+                               TouristLookupService touristLookupService,
+                               TripQueryService tripQueryService,
+                               Optional<BookingQueryService> bookingQueryService,
+                               Optional<PaymentBillingService> paymentBillingService) {
+        this(incidentRepository, incidentEventRepository, incidentBroadcaster, touristLookupService, tripQueryService,
+                bookingQueryService.orElse(null), paymentBillingService.orElse(null));
     }
 
     @Override
@@ -87,6 +123,41 @@ public class IncidentServiceImpl implements IncidentTriggerService {
         );
         incidentRepository.save(created);
         incidentEventRepository.save(new IncidentEvent(created.getId(), null, "INCIDENT_CREATED", note));
+        freezeEscrowIfSafetyCritical(created);
+        broadcastIncident(created);
+        return created.getId();
+    }
+
+    @Transactional
+    public UUID raiseWithDriverContact(IncidentType type,
+                                       UUID touristId,
+                                       UUID tripId,
+                                       double lat,
+                                       double lng,
+                                       String driverPhone,
+                                       String note) {
+        Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(lng, lat));
+        point.setSRID(4326);
+
+        Optional<Incident> existingOpt =
+                incidentRepository.findFirstByTouristIdAndTypeAndStatusIn(touristId, type, DEDUP_OPEN_STATUSES);
+        if (existingOpt.isPresent()) {
+            return existingOpt.get().getId();
+        }
+        Incident created = new Incident(
+                UUID.randomUUID(),
+                touristId,
+                tripId,
+                type,
+                severityFor(type),
+                "OPEN",
+                point,
+                driverPhone,
+                note
+        );
+        incidentRepository.save(created);
+        incidentEventRepository.save(new IncidentEvent(created.getId(), null, "INCIDENT_CREATED", note));
+        freezeEscrowIfSafetyCritical(created);
         broadcastIncident(created);
         return created.getId();
     }
@@ -174,6 +245,7 @@ public class IncidentServiceImpl implements IncidentTriggerService {
                     "TOURIST_DISTRESS_CAMOUFLAGED",
                     "Distress PIN entered — tourist screen camouflaged green, Police silently dispatched"
             ));
+            freezeEscrowIfSafetyCritical(incident);
             broadcastIncident(incident);
             return TouristPinAckResponse.NEUTRAL_ACK;
         }
@@ -214,6 +286,7 @@ public class IncidentServiceImpl implements IncidentTriggerService {
             incidentEventRepository.save(new IncidentEvent(
                     incident.getId(), officerUserId, "OFFICER_DISTRESS_PIN_DETECTED", COERCION_SCRIPT_WARNING
             ));
+            freezeEscrowIfSafetyCritical(incident);
             broadcastIncident(incident);
             return new OfficerPinVerifyResponse(
                     incident.getId(),
@@ -342,6 +415,21 @@ public class IncidentServiceImpl implements IncidentTriggerService {
         return touristLookupService.findById(userIdOrTouristId)
                 .map(TouristInternalView::id)
                 .orElse(userIdOrTouristId);
+    }
+
+    private void freezeEscrowIfSafetyCritical(Incident incident) {
+        if (bookingQueryService == null || paymentBillingService == null) {
+            return;
+        }
+        if (!ESCROW_FREEZE_TYPES.contains(incident.getType())) {
+            return;
+        }
+        bookingQueryService.findActiveBookingToHold(incident.getTouristId(), incident.getTripId())
+                .ifPresent(bookingId -> paymentBillingService.holdSettlementForSafetyIncident(
+                        bookingId,
+                        incident.getId(),
+                        "Auto-frozen due to safety incident: " + incident.getType().name()
+                ));
     }
 
     private void broadcastIncident(Incident incident) {

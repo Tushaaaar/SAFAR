@@ -37,6 +37,11 @@ public class SafetyIncidentController {
         return incidentService.getIncidentDetail(incidentId);
     }
 
+    @GetMapping("/{incidentId}/events")
+    public List<IncidentEventDto> listEvents(@PathVariable("incidentId") UUID incidentId) {
+        return incidentService.getIncidentDetail(incidentId).events();
+    }
+
     @PostMapping("/{incidentId}/verify-pin")
     public OfficerPinVerifyResponse verifyPin(@PathVariable("incidentId") UUID incidentId,
                                               @Valid @RequestBody PinAckRequest request,
