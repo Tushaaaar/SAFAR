@@ -74,6 +74,7 @@ jobs:
             npm install --no-audit --no-fund
           fi
           npm run build
+          node --test tests/*.test.mjs
 
   contracts-compile:
     name: Hardhat 3 Solidity 0.8.36 Compile
