@@ -1,11 +1,13 @@
 package com.safar.trip;
 
+import com.safar.geofence.GeoFenceService;
 import com.safar.touristid.TouristInternalView;
 import com.safar.touristid.TouristLookupService;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +29,35 @@ public class LocationIngestionService {
     private final LocationPingRepository locationPingRepository;
     private final TripRepository tripRepository;
     private final TouristLookupService touristLookupService;
+    private final DeviationTracker deviationTracker;
+    private final GeoFenceService geoFenceService;
 
     public LocationIngestionService(LocationPingRepository locationPingRepository,
                                     TripRepository tripRepository,
                                     TouristLookupService touristLookupService) {
+        this(locationPingRepository, tripRepository, touristLookupService, (DeviationTracker) null, (GeoFenceService) null);
+    }
+
+    public LocationIngestionService(LocationPingRepository locationPingRepository,
+                                    TripRepository tripRepository,
+                                    TouristLookupService touristLookupService,
+                                    DeviationTracker deviationTracker,
+                                    GeoFenceService geoFenceService) {
         this.locationPingRepository = locationPingRepository;
         this.tripRepository = tripRepository;
         this.touristLookupService = touristLookupService;
+        this.deviationTracker = deviationTracker;
+        this.geoFenceService = geoFenceService;
+    }
+
+    @Autowired
+    public LocationIngestionService(LocationPingRepository locationPingRepository,
+                                    TripRepository tripRepository,
+                                    TouristLookupService touristLookupService,
+                                    Optional<DeviationTracker> deviationTracker,
+                                    Optional<GeoFenceService> geoFenceService) {
+        this(locationPingRepository, tripRepository, touristLookupService,
+                deviationTracker.orElse(null), geoFenceService.orElse(null));
     }
 
     @Transactional
@@ -74,11 +98,18 @@ public class LocationIngestionService {
                 latestRecordedAt = item.recordedAt();
             }
 
+            if (geoFenceService != null && (item.accuracyM() == null || item.accuracyM() <= DeviationTracker.MAX_USABLE_ACCURACY_METERS)) {
+                geoFenceService.evaluatePoint(resolvedTouristId, item.tripId(), point);
+            }
+
             if (item.tripId() != null) {
                 tripRepository.findById(item.tripId()).ifPresent(trip -> {
                     if (trip.getLastPingAt() == null || item.recordedAt().isAfter(trip.getLastPingAt())) {
                         trip.setLastPingAt(item.recordedAt());
                         tripRepository.save(trip);
+                    }
+                    if (deviationTracker != null) {
+                        deviationTracker.evaluatePing(trip, ping);
                     }
                 });
             }
