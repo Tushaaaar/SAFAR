@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 @RestController
-@Profile({"dev", "demo"})
+@Profile("!prod")
 @RequestMapping("/api/operator/trips")
 public class TripSimulationController {
 
