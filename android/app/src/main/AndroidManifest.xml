@@ -26,13 +26,26 @@
         android:theme="@style/Theme.Safar">
 
         <activity
-            android:name=".ui.MainNavActivity"
+            android:name=".ui.LoginActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.MainNavActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.BookingPaymentActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".service.LocationTrackingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
     </application>
 
