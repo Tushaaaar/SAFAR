@@ -12,7 +12,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/dev")
-@Profile({"dev", "demo"})
+@Profile("!prod")
 public class DevAlertController {
 
     private final IncidentBroadcaster incidentBroadcaster;
