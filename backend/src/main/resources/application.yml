@@ -1,5 +1,9 @@
 server:
   port: ${PORT:8080}
+  compression:
+    enabled: true
+    min-response-size: 1024
+    mime-types: application/json,application/javascript,text/css,text/html,image/svg+xml
 
 spring:
   application:
@@ -14,8 +18,13 @@ spring:
     password: ${DB_PASSWORD:safar123}
     driver-class-name: org.postgresql.Driver
     hikari:
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN:4}
+      connection-timeout: 15000
       data-source-properties:
         options: -c TimeZone=UTC
+        prepareThreshold: 3
+        reWriteBatchedInserts: true
   jpa:
     open-in-view: false
     hibernate:
@@ -24,6 +33,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+          batch_size: 25
+        order_inserts: true
+        order_updates: true
   flyway:
     enabled: true
     out-of-order: true

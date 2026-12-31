@@ -14,6 +14,8 @@ public interface TouristProfileRepository extends JpaRepository<TouristProfile, 
     Optional<TouristProfile> findByDocBlindIndexAndStatus(String docBlindIndex, String status);
     List<TouristProfile> findByChainSyncStatusOrderByCreatedAtAsc(String chainSyncStatus);
     List<TouristProfile> findTop20ByOrderByCreatedAtDesc();
+    long countByStatus(String status);
+    long countByChainSyncStatus(String chainSyncStatus);
 
     @Query("""
             SELECT p FROM TouristProfile p

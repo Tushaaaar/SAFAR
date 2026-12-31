@@ -2,8 +2,12 @@ package com.safar.touristid;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -19,6 +23,7 @@ public class DefaultTouristLookupService implements TouristLookupService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<TouristInternalView> findByCode(String touristCode) {
         if (touristCode == null || touristCode.isBlank()) {
             return Optional.empty();
@@ -27,6 +32,7 @@ public class DefaultTouristLookupService implements TouristLookupService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<TouristInternalView> findById(UUID touristId) {
         if (touristId == null) {
             return Optional.empty();
@@ -37,6 +43,34 @@ public class DefaultTouristLookupService implements TouristLookupService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, TouristInternalView> findByIds(Set<UUID> touristIds) {
+        if (touristIds == null || touristIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, TouristInternalView> result = new LinkedHashMap<>();
+        for (TouristProfile profile : touristProfileRepository.findAllById(touristIds)) {
+            result.put(profile.getId(), toView(profile));
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> countSummaryStats() {
+        long total = touristProfileRepository.count();
+        long active = touristProfileRepository.countByStatus("ACTIVE");
+        long pendingAnchors = touristProfileRepository.countByChainSyncStatus("PENDING");
+        return Map.of(
+                "totalIssued", total,
+                "activePasses", active,
+                "pendingChainAnchors", pendingAnchors,
+                "revokedOrLostPasses", Math.max(0L, total - active)
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PinResult evaluatePin(UUID touristId, String rawPin) {
         if (touristId == null || rawPin == null || rawPin.isBlank()) {
             return PinResult.INVALID;
