@@ -1,5 +1,8 @@
 package com.safar.billing;
 
+import com.safar.marketplace.BookingQueryService;
+import com.safar.marketplace.BookingSummaryView;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,14 +20,31 @@ public class RazorpayWebhookService {
 
     private final byte[] webhookSecretBytes;
     private final PaymentTransactionRepository paymentTransactionRepository;
+    private final CommissionLedgerService commissionLedgerService;
+    private final SettlementService settlementService;
+    private final BookingQueryService bookingQueryService;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     public RazorpayWebhookService(
-            @Value("${safar.payment.razorpay-webhook-secret:safar-dev-only-razorpay-webhook-secret}") String webhookSecret,
+            String webhookSecret,
             PaymentTransactionRepository paymentTransactionRepository
+    ) {
+        this(webhookSecret, paymentTransactionRepository, null, null, null);
+    }
+
+    @Autowired
+    public RazorpayWebhookService(
+            @Value("${safar.payment.razorpay-webhook-secret:safar-dev-only-razorpay-webhook-secret}") String webhookSecret,
+            PaymentTransactionRepository paymentTransactionRepository,
+            CommissionLedgerService commissionLedgerService,
+            SettlementService settlementService,
+            BookingQueryService bookingQueryService
     ) {
         this.webhookSecretBytes = webhookSecret.getBytes(StandardCharsets.UTF_8);
         this.paymentTransactionRepository = paymentTransactionRepository;
+        this.commissionLedgerService = commissionLedgerService;
+        this.settlementService = settlementService;
+        this.bookingQueryService = bookingQueryService;
     }
 
     @Transactional
@@ -38,16 +58,44 @@ public class RazorpayWebhookService {
         }
 
         JsonNode root = jsonMapper.readTree(rawBody);
-        JsonNode eventNode = root.get("event");
-        String event = (eventNode != null && !eventNode.isNull()) ? eventNode.asText() : "unknown";
+        String event = textOrNull(root.get("event"));
+        if (event == null || event.isBlank()) {
+            event = "unknown";
+        }
 
         JsonNode entity = root.path("payload").path("payment").path("entity");
-        JsonNode orderNode = entity.get("order_id");
-        JsonNode paymentNode = entity.get("id");
-        String orderId = (orderNode != null && !orderNode.isNull()) ? orderNode.asText() : null;
-        String paymentId = (paymentNode != null && !paymentNode.isNull()) ? paymentNode.asText() : null;
+        String orderId = textOrNull(entity.get("order_id"));
+        String paymentId = textOrNull(entity.get("id"));
 
-        if ("payment.failed".equalsIgnoreCase(event) && orderId != null && !orderId.isBlank()) {
+        if ("payment.captured".equalsIgnoreCase(event) && orderId != null && !orderId.isBlank()) {
+            final String resolvedPayId = (paymentId != null && !paymentId.isBlank()) ? paymentId : "pay_webhook";
+            paymentTransactionRepository.findByGatewayOrderId(orderId).ifPresent(tx -> {
+                JsonNode amountNode = entity.get("amount");
+                if (amountNode != null && !amountNode.isNull() && amountNode.asLong(tx.getAmountPaise()) != tx.getAmountPaise()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook amount mismatch for order " + orderId);
+                }
+                if (!"CAPTURED".equalsIgnoreCase(tx.getStatus())) {
+                    tx.setGatewayPaymentId(resolvedPayId);
+                    tx.setGatewaySignature(signatureHeader.trim());
+                    tx.setStatus("CAPTURED");
+                    tx.setCapturedAt(Instant.now());
+                    paymentTransactionRepository.save(tx);
+
+                    if (bookingQueryService != null && commissionLedgerService != null && settlementService != null) {
+                        BookingSummaryView booking = bookingQueryService.findById(tx.getBookingId()).orElse(null);
+                        if (booking != null) {
+                            CommissionQuote quote = commissionLedgerService.quote(booking.category(), tx.getAmountPaise());
+                            commissionLedgerService.postBookingCaptureEntries(
+                                    tx.getBookingId(), "Webhook " + orderId + " / " + resolvedPayId, quote);
+                            settlementService.createOrGetEscrowSettlement(tx.getBookingId(), booking.orgId(), quote);
+                        }
+                    }
+                }
+                if (bookingQueryService != null) {
+                    bookingQueryService.markBookingConfirmedIfPending(tx.getBookingId());
+                }
+            });
+        } else if ("payment.failed".equalsIgnoreCase(event) && orderId != null && !orderId.isBlank()) {
             paymentTransactionRepository.findByGatewayOrderId(orderId).ifPresent(tx -> {
                 if (!"CAPTURED".equalsIgnoreCase(tx.getStatus())) {
                     tx.setStatus("FAILED");
@@ -66,5 +114,9 @@ public class RazorpayWebhookService {
         }
 
         return Map.of("status", "OK", "event", event);
+    }
+
+    private static String textOrNull(JsonNode node) {
+        return (node == null || node.isNull()) ? null : node.asString("");
     }
 }

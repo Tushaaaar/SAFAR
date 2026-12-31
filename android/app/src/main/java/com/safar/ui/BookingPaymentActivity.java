@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.razorpay.Checkout;
 import com.razorpay.PaymentData;
 import com.razorpay.PaymentResultWithDataListener;
+import com.safar.BuildConfig;
 import com.safar.net.ApiClient;
 
 import org.json.JSONObject;
@@ -70,7 +71,7 @@ public class BookingPaymentActivity extends AppCompatActivity implements Payment
                 bookingCode != null ? bookingCode : "-",
                 listingTitle != null ? listingTitle : "-",
                 orderId != null ? orderId : "-",
-                gatewayMode != null ? gatewayMode : "SANDBOX",
+                gatewayMode != null ? gatewayMode : "RAZORPAY",
                 amountPaise / 100.0
         ));
         root.addView(summary);
@@ -84,16 +85,19 @@ public class BookingPaymentActivity extends AppCompatActivity implements Payment
                 && !razorpayKey.trim().isEmpty();
 
         if (canUseLiveRazorpay) {
+            boolean isTestKey = razorpayKey.startsWith("rzp_test_");
             Button rzpBtn = new Button(this);
-            rzpBtn.setText("Pay with Razorpay Test Mode (UPI success@razorpay)");
+            rzpBtn.setText(isTestKey ? "Pay with Razorpay (Test Mode)" : "Pay with Razorpay");
             rzpBtn.setOnClickListener(v -> launchRazorpayCheckout(razorpayKey, amountPaise, bookingCode, listingTitle));
             root.addView(rzpBtn);
         }
 
-        Button sandboxBtn = new Button(this);
-        sandboxBtn.setText("Pay via Offline Sandbox Escrow (HMAC Verified)");
-        sandboxBtn.setOnClickListener(v -> captureOfflineSandbox());
-        root.addView(sandboxBtn);
+        if (BuildConfig.DEBUG && "SANDBOX".equalsIgnoreCase(gatewayMode)) {
+            Button sandboxBtn = new Button(this);
+            sandboxBtn.setText("Pay via Offline Sandbox Escrow (HMAC Verified)");
+            sandboxBtn.setOnClickListener(v -> captureOfflineSandbox());
+            root.addView(sandboxBtn);
+        }
 
         Button cancelBtn = new Button(this);
         cancelBtn.setText("Cancel");
@@ -115,11 +119,14 @@ public class BookingPaymentActivity extends AppCompatActivity implements Payment
             options.put("amount", amountPaise);
             checkout.open(this, options);
         } catch (Exception ex) {
-            statusView.setText("Razorpay SDK error — tap Offline Sandbox Escrow below: " + ex.getMessage());
+            statusView.setText("Razorpay Checkout error: " + ex.getMessage());
         }
     }
 
     private void captureOfflineSandbox() {
+        if (!BuildConfig.DEBUG) {
+            return;
+        }
         if (orderId == null || bookingId == null) {
             statusView.setText("Missing orderId or bookingId");
             return;
@@ -138,7 +145,7 @@ public class BookingPaymentActivity extends AppCompatActivity implements Payment
 
     @Override
     public void onPaymentError(int code, String response, PaymentData paymentData) {
-        statusView.setText("Razorpay payment cancelled/failed (" + code + "). You may retry or use Offline Sandbox.");
+        statusView.setText("Razorpay payment cancelled or failed (" + code + "). Please retry.");
     }
 
     private void submitVerificationToServer(String ordId, String payId, String sig) {
