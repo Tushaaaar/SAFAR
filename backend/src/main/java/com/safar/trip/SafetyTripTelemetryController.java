@@ -7,6 +7,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/safety/trips")
@@ -32,15 +36,23 @@ public class SafetyTripTelemetryController {
 
     @GetMapping("/active")
     public List<ActiveTripMapDto> listActiveTripsForMap() {
-        return tripRepository.findByStatusOrderByStartedAtDesc("ACTIVE")
-                .stream()
+        List<Trip> activeTrips = tripRepository.findByStatusOrderByStartedAtDesc("ACTIVE");
+        if (activeTrips.isEmpty()) {
+            return List.of();
+        }
+
+        Set<UUID> touristIds = activeTrips.stream().map(Trip::getTouristId).collect(Collectors.toSet());
+        Set<UUID> tripIds = activeTrips.stream().map(Trip::getId).collect(Collectors.toSet());
+
+        Map<UUID, TouristInternalView> touristsById = touristLookupService.findByIds(touristIds);
+        Map<UUID, TripTelemetrySnapshot> snapshotsByTripId = tripQueryService.getTelemetrySnapshots(tripIds);
+
+        return activeTrips.stream()
                 .map(t -> {
-                    String code = touristLookupService.findById(t.getTouristId())
-                            .map(TouristInternalView::touristCode)
-                            .orElse(null);
+                    TouristInternalView tv = touristsById.get(t.getTouristId());
+                    String code = tv != null ? tv.touristCode() : null;
                     TripResponse tripResp = TripService.toResponse(t, code);
-                    TripTelemetrySnapshot snap = tripQueryService.getTelemetrySnapshot(t.getId()).orElse(null);
-                    return new ActiveTripMapDto(tripResp, snap);
+                    return new ActiveTripMapDto(tripResp, snapshotsByTripId.get(t.getId()));
                 })
                 .toList();
     }

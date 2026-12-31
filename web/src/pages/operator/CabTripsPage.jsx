@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { MapContainer, TileLayer, useMapEvents } from 'react-leaflet';
+import { useSearchParams } from 'react-router-dom';
 import { fetchOperatorBookings } from '../../api/marketplaceApi';
 import {
   createOperatorTrip,
@@ -7,8 +8,10 @@ import {
   simulateOperatorTripDrive,
   updateOperatorTripStatus,
 } from '../../api/tripApi';
+import { useAuth } from '../../auth/AuthContext';
 import RouteLayer from '../../components/RouteLayer';
 import StatusBadge from '../../components/StatusBadge';
+import { emitToast } from '../../components/ToastHost';
 
 const CORRIDOR_PRESET = [
   { lat: 26.1061, lng: 91.5859 },
@@ -30,10 +33,14 @@ function MapClickWaypointAdder({ onAddPoint }) {
 }
 
 export default function CabTripsPage() {
+  const { workspace } = useAuth();
+  const [searchParams] = useSearchParams();
+  const queryTouristCode = searchParams.get('touristCode');
+
   const [trips, setTrips] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [selectedTrip, setSelectedTrip] = useState(null);
-  const [touristCode, setTouristCode] = useState('SAFAR-2026-0001');
+  const [touristCode, setTouristCode] = useState(queryTouristCode || 'SAFAR-2026-0001');
   const [bookingId, setBookingId] = useState('');
   const [driverName, setDriverName] = useState('Bantei Kharkongor');
   const [driverPhone, setDriverPhone] = useState('+91-98630-44221');
@@ -42,6 +49,12 @@ export default function CabTripsPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (queryTouristCode) {
+      setTouristCode(queryTouristCode);
+    }
+  }, [queryTouristCode]);
 
   const loadTrips = useCallback(async () => {
     try {
@@ -54,7 +67,10 @@ export default function CabTripsPage() {
       if (list.length > 0) {
         setSelectedTrip((prev) => list.find((t) => t.tripId === prev?.tripId) || list[0]);
       }
-      setBookings(Array.isArray(bookingRows) ? bookingRows : []);
+      const cabBookings = (Array.isArray(bookingRows) ? bookingRows : []).filter(
+        (b) => b.category === 'CAB'
+      );
+      setBookings(cabBookings);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Failed to load operator trips');
     }
@@ -83,10 +99,15 @@ export default function CabTripsPage() {
         route: waypoints,
       });
       setSelectedTrip(created);
-      setMessage(`Started monitored PostGIS corridor trip for ${created.touristCode} (${created.vehicleNo}).`);
+      const msg = `Started monitored PostGIS corridor trip for ${created.touristCode} (${created.vehicleNo}).`;
+      setMessage(msg);
+      emitToast(msg);
       await loadTrips();
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Could not start trip (check tourist tracking consent)');
+      const errMsg =
+        err?.response?.data?.message || err?.message || 'Could not start trip (check tourist tracking consent)';
+      setError(errMsg);
+      emitToast(errMsg, 'danger');
     } finally {
       setBusy(false);
     }
@@ -98,9 +119,9 @@ export default function CabTripsPage() {
     setBusy(true);
     try {
       const sim = await simulateOperatorTripDrive(tripId);
-      setMessage(
-        `Simulated corridor drive: ${sim.pingsAccepted}/${sim.pingsSubmitted} pings ingested (route deviation check executed -> Police Command STOMP).`
-      );
+      const msg = `Simulated corridor drive: ${sim.pingsAccepted}/${sim.pingsSubmitted} pings ingested (route deviation check -> Police STOMP).`;
+      setMessage(msg);
+      emitToast(msg);
       await loadTrips();
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Drive simulation failed');
@@ -115,7 +136,9 @@ export default function CabTripsPage() {
     setBusy(true);
     try {
       await updateOperatorTripStatus(tripId, 'COMPLETED');
-      setMessage('Trip marked COMPLETED — linked Cab booking escrow auto-released (`RELEASED`).');
+      const msg = 'Corridor trip COMPLETED — linked Cab booking escrow auto-released (`RELEASED`).';
+      setMessage(msg);
+      emitToast(msg);
       await loadTrips();
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Failed to update trip status');
@@ -133,21 +156,61 @@ export default function CabTripsPage() {
     route: waypoints,
   };
 
+  const activeCount = trips.filter((t) => t.status === 'ACTIVE').length;
+  const completedCount = trips.filter((t) => t.status === 'COMPLETED').length;
+
   return (
     <div className="page-shell">
-      <h2 style={{ marginTop: 0 }}>Cab Corridor Route Assignment &amp; Live PostGIS Telemetry</h2>
+      <div className="workspace-hero">
+        <div>
+          <div className="eyebrow">HIGHWAY COBALT CORRIDOR DISPATCH · POSTGIS SRID 4326</div>
+          <h2 style={{ margin: 0 }}>Cab Corridor Route Assignment &amp; Live GPS Telemetry</h2>
+          <div style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: '0.2rem', maxWidth: 820 }}>
+            Assign verified passengers to a monitored Guwahati–Shillong–Cherrapunji LineString route. Off-corridor deviations (`&gt;500m`) alert Police Command automatically, and trip completion unlocks cab escrow.
+          </div>
+        </div>
+        {workspace?.organization && (
+          <div style={{ textAlign: 'right' }}>
+            <StatusBadge status="ACTIVE" label="CORRIDOR FLEET DESK" />
+            <div className="mono" style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: '0.25rem' }}>
+              {workspace.organization.orgName} · {workspace.organization.city}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="kpi-strip">
+        <div className="kpi-card">
+          <div className="kpi-label">Active Corridor Vehicles</div>
+          <div className="kpi-value" style={{ color: 'var(--brand)' }}>{activeCount}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Completed Safe Arrivals</div>
+          <div className="kpi-value" style={{ color: 'var(--ok)' }}>{completedCount}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Cab Escrows Ready to Link</div>
+          <div className="kpi-value">{bookings.length}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Draft Waypoints Plotted</div>
+          <div className="kpi-value">{waypoints.length}</div>
+        </div>
+      </div>
+
       {message && <div className="badge badge-ok" style={{ padding: '0.6rem 0.9rem', marginBottom: '1rem' }}>{message}</div>}
       {error && <div className="badge badge-danger" style={{ padding: '0.6rem 0.9rem', marginBottom: '1rem' }}>{error}</div>}
 
       <div className="grid-2">
         <div className="card">
+          <div className="eyebrow">NEW CORRIDOR DISPATCH</div>
           <h3 style={{ marginTop: 0 }}>Assign Monitored Hill Corridor Trip</h3>
-          <form onSubmit={handleCreateTrip} style={{ display: 'grid', gap: '0.8rem' }}>
+          <form onSubmit={handleCreateTrip} style={{ display: 'grid', gap: '0.85rem' }}>
             <div className="grid-2" style={{ gap: '0.75rem' }}>
               <div>
-                <label className="label">Verified Tourist Code</label>
+                <label className="label">Verified Passenger Pass Code</label>
                 <input
-                  className="input"
+                  className="input mono"
                   value={touristCode}
                   onChange={(e) => setTouristCode(e.target.value)}
                   required
@@ -161,13 +224,11 @@ export default function CabTripsPage() {
                   onChange={(e) => setBookingId(e.target.value)}
                 >
                   <option value="">(Optional — Walk-In Dispatch)</option>
-                  {bookings
-                    .filter((b) => b.category === 'CAB')
-                    .map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.bookingCode} · {b.status}
-                      </option>
-                    ))}
+                  {bookings.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.bookingCode} · {b.status}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -179,39 +240,55 @@ export default function CabTripsPage() {
               </div>
               <div>
                 <label className="label">Driver Phone</label>
-                <input className="input" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} required />
+                <input className="input mono" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} required />
               </div>
               <div>
                 <label className="label">Vehicle Reg. No.</label>
-                <input className="input" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} required />
+                <input className="input mono" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} required />
               </div>
             </div>
 
-            <div style={{ background: 'var(--surface-alt)', padding: '0.75rem', borderRadius: '0.55rem', fontSize: '0.84rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                <strong>Route Waypoints ({waypoints.length}) — Click Map to Append</strong>
+            <div style={{ background: 'var(--surface-alt)', border: '1px solid var(--border)', padding: '0.8rem', borderRadius: '0.6rem', fontSize: '0.83rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '0.4rem' }}>
+                <strong>Corridor LineString ({waypoints.length} pts) — Click Map to Append</strong>
                 <div style={{ display: 'flex', gap: '0.4rem' }}>
-                  <button type="button" className="btn btn-outline" style={{ padding: '0.2rem 0.55rem', fontSize: '0.76rem' }} onClick={() => { setSelectedTrip(null); setWaypoints(CORRIDOR_PRESET); }}>
-                    Guwahati→Shillong Preset
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ padding: '0.22rem 0.55rem', fontSize: '0.75rem' }}
+                    onClick={() => {
+                      setSelectedTrip(null);
+                      setWaypoints(CORRIDOR_PRESET);
+                    }}
+                  >
+                    NH-6 Guwahati→Shillong
                   </button>
-                  <button type="button" className="btn btn-outline" style={{ padding: '0.2rem 0.55rem', fontSize: '0.76rem' }} onClick={() => { setSelectedTrip(null); setWaypoints([]); }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ padding: '0.22rem 0.55rem', fontSize: '0.75rem' }}
+                    onClick={() => {
+                      setSelectedTrip(null);
+                      setWaypoints([]);
+                    }}
+                  >
                     Clear
                   </button>
                 </div>
               </div>
               <code>
-                {waypoints.map((p) => `[${p.lat}, ${p.lng}]`).join(' -> ') || 'Click on map to add at least 2 points'}
+                {waypoints.map((p) => `[${p.lat}, ${p.lng}]`).join(' -> ') || 'Click map to plot at least 2 corridor points'}
               </code>
             </div>
 
             <button type="submit" className="btn" disabled={busy}>
-              {busy ? 'Starting Trip...' : 'Start Monitored Corridor Trip'}
+              {busy ? 'Dispatching Vehicle...' : 'Start Monitored Corridor Trip'}
             </button>
           </form>
         </div>
 
-        <div className="card" style={{ padding: 0, overflow: 'hidden', minHeight: 420 }}>
-          <MapContainer center={[25.75, 91.82]} zoom={9} style={{ width: '100%', height: '100%', minHeight: 420 }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden', minHeight: 430 }}>
+          <MapContainer center={[25.75, 91.82]} zoom={9} style={{ width: '100%', height: '100%', minHeight: 430 }}>
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -228,27 +305,32 @@ export default function CabTripsPage() {
       </div>
 
       <div className="card" style={{ marginTop: '1.25rem' }}>
-        <h3 style={{ marginTop: 0 }}>Operator Monitored Trips ({trips.length})</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <h3 style={{ margin: 0 }}>Fleet Monitored Trips ({trips.length})</h3>
+          <button type="button" className="btn btn-outline" onClick={loadTrips}>
+            Refresh Fleet
+          </button>
+        </div>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Tourist</th>
+                <th>Passenger Pass</th>
                 <th>Vehicle / Driver</th>
-                <th>Driver Phone</th>
+                <th>Driver Contact</th>
                 <th>Status</th>
-                <th>Last Ping</th>
-                <th>Actions</th>
+                <th>Last GPS Heartbeat</th>
+                <th>Fleet Actions</th>
               </tr>
             </thead>
             <tbody>
               {trips.map((t) => (
                 <tr key={t.tripId}>
                   <td><code>{t.touristCode || '—'}</code></td>
-                  <td>{t.vehicleNo} · {t.driverName}</td>
-                  <td>{t.driverPhone}</td>
+                  <td><strong className="mono">{t.vehicleNo}</strong> · {t.driverName}</td>
+                  <td className="mono">{t.driverPhone}</td>
                   <td><StatusBadge status={t.status} /></td>
-                  <td>{t.lastPingAt ? new Date(t.lastPingAt).toLocaleTimeString() : 'Awaiting GPS'}</td>
+                  <td className="mono">{t.lastPingAt ? new Date(t.lastPingAt).toLocaleTimeString() : 'Awaiting GPS'}</td>
                   <td style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                     <button
                       type="button"
@@ -256,7 +338,7 @@ export default function CabTripsPage() {
                       style={{ padding: '0.28rem 0.55rem', fontSize: '0.78rem' }}
                       onClick={() => setSelectedTrip(t)}
                     >
-                      View Route
+                      Focus Route
                     </button>
                     {t.status === 'ACTIVE' && (
                       <>
@@ -276,7 +358,7 @@ export default function CabTripsPage() {
                           disabled={busy}
                           onClick={() => handleCompleteTrip(t.tripId)}
                         >
-                          Complete &amp; Release Escrow
+                          Complete &amp; Unlock Escrow
                         </button>
                       </>
                     )}
@@ -285,7 +367,9 @@ export default function CabTripsPage() {
               ))}
               {trips.length === 0 && (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)' }}>No trips created yet.</td>
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)' }}>
+                    No corridor trips dispatched yet. Verify a passenger pass or plot a route above.
+                  </td>
                 </tr>
               )}
             </tbody>
