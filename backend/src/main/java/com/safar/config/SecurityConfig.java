@@ -132,9 +132,27 @@ public class SecurityConfig {
                     if (!isProd) {
                         auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/api/dev/**").permitAll();
                     }
-                    auth.requestMatchers("/api/auth/me", "/api/files/photos/**").authenticated();
+                    auth.requestMatchers("/api/auth/me", "/api/workspace/bootstrap", "/api/files/photos/**").authenticated();
+
+                    // Strict Safety Sub-Role Isolation (BOOTH vs POLICE)
+                    auth.requestMatchers(HttpMethod.GET, "/api/safety/booth/tourists/**").hasAnyAuthority("SUBROLE_BOOTH", "SUBROLE_POLICE");
+                    auth.requestMatchers("/api/safety/booth/**").hasAuthority("SUBROLE_BOOTH");
+                    auth.requestMatchers(
+                            "/api/safety/incidents/**",
+                            "/api/safety/trips/**",
+                            "/api/safety/risk-zones/**",
+                            "/api/safety/blockchain/**",
+                            "/api/safety/anomaly/**",
+                            "/api/safety/revenue/**"
+                    ).hasAuthority("SUBROLE_POLICE");
                     auth.requestMatchers("/api/safety/**").hasRole("SAFETY");
+
+                    // Strict Operator Sub-Role Isolation (HOTEL vs CAB vs BIKE)
+                    auth.requestMatchers("/api/operator/form3/**").hasAuthority("SUBROLE_HOTEL");
+                    auth.requestMatchers("/api/operator/trips/**").hasAuthority("SUBROLE_CAB");
+                    auth.requestMatchers("/api/operator/otp/**").hasAuthority("SUBROLE_BIKE");
                     auth.requestMatchers("/api/operator/**").hasRole("OPERATOR");
+
                     auth.requestMatchers("/api/tourist/**").hasRole("TOURIST");
                     auth.anyRequest().authenticated();
                 })
