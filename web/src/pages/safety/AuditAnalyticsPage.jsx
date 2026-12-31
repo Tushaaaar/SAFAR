@@ -7,6 +7,7 @@ import {
 import BlockchainBadge from '../../components/BlockchainBadge';
 import SafetyScoreWidget from '../../components/SafetyScoreWidget';
 import StatusBadge from '../../components/StatusBadge';
+import { emitToast } from '../../components/ToastHost';
 
 export default function AuditAnalyticsPage() {
   const [touristCode, setTouristCode] = useState('SAFAR-2026-0001');
@@ -16,7 +17,7 @@ export default function AuditAnalyticsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const runVerification = useCallback(async (codeToVerify) => {
+  const runVerification = useCallback(async (codeToVerify, notify = false) => {
     const clean = String(codeToVerify || '').trim();
     if (!clean) return;
     setError('');
@@ -28,8 +29,17 @@ export default function AuditAnalyticsPage() {
       ]);
       setAudit(chainRes);
       setAssessment(anomalyRes);
+      if (notify) {
+        if (chainRes.tamperDetected || !chainRes.onChainMatch) {
+          emitToast(`TAMPER DETECTED on ${clean}: DB row hash diverges from TouristIdRegistry!`, 'danger');
+        } else {
+          emitToast(`Verified ${clean}: PostgreSQL row matches on-chain hash (Safety Score ${anomalyRes.safetyScore}/100).`);
+        }
+      }
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Audit verification failed');
+      const msg = err?.response?.data?.message || err?.message || 'Audit verification failed';
+      setError(msg);
+      if (notify) emitToast(msg, 'danger');
     } finally {
       setLoading(false);
     }
@@ -39,26 +49,27 @@ export default function AuditAnalyticsPage() {
     fetchAuditTouristDirectory()
       .then((rows) => setDirectory(Array.isArray(rows) ? rows : []))
       .catch(() => {});
-    runVerification('SAFAR-2026-0001');
+    runVerification('SAFAR-2026-0001', false);
   }, [runVerification]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    runVerification(touristCode);
+    runVerification(touristCode, true);
   };
 
   return (
     <div className="page-shell">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+      <div className="workspace-hero">
         <div>
+          <div className="eyebrow">CRYPTOGRAPHIC INTEGRITY &amp; CORRIDOR RISK ENGINE · PROOF P16</div>
           <h2 style={{ margin: 0 }}>Blockchain Tamper Audit &amp; AI Corridor Safety Analytics</h2>
-          <span style={{ color: 'var(--muted)', fontSize: '0.88rem' }}>
-            Live Row Hash Re-Computation Against Solidity 0.8.36 `TouristIdRegistry` (`P16`) + Dynamic Rule Anomaly Engine
-          </span>
+          <div style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: '0.2rem' }}>
+            Recomputes live PostgreSQL SHA-256 record digest against Solidity 0.8.36 <code>TouristIdRegistry.sol</code> and evaluates real-time 0–100 Tourist Safety Score.
+          </div>
         </div>
-        <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.5rem' }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <input
-            className="input"
+            className="input mono"
             style={{ width: 220 }}
             value={touristCode}
             onChange={(e) => setTouristCode(e.target.value)}
@@ -83,33 +94,40 @@ export default function AuditAnalyticsPage() {
       </div>
 
       <div className="card" style={{ marginTop: '1.25rem' }}>
-        <h3 style={{ marginTop: 0 }}>Quick-Select Issued Tourist IDs for Integrity Check</h3>
+        <div className="eyebrow">PROOF P16 · INSIDER SQL TAMPER VERIFICATION ARCHITECTURE</div>
+        <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>
+          Every issued Digital Tourist Pass anchors only a Zero-PII <code>bytes32</code> digest (`SHA-256(touristCode | fullName | nationality | docBlindIndex | status)`) on Hardhat EVM (`127.0.0.1:8545`). Any unauthorized direct SQL edit to <code>tourist_profiles</code> flips the card above to <strong>HASH MISMATCH RED</strong> and applies an automatic <strong>-40 pt</strong> cryptographic tamper penalty.
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: '1.25rem' }}>
+        <h3 style={{ marginTop: 0 }}>Issued Tourist Passes — 1-Click On-Chain Verification ({directory.length})</h3>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Tourist Code</th>
-                <th>Name</th>
-                <th>Status</th>
-                <th>Chain Outbox</th>
-                <th>Audit</th>
+                <th>Visitor Pass Code</th>
+                <th>Verified Holder</th>
+                <th>Pass Status</th>
+                <th>Blockchain Outbox</th>
+                <th>Integrity Check</th>
               </tr>
             </thead>
             <tbody>
               {directory.map((row) => (
                 <tr key={row.touristCode}>
                   <td><code>{row.touristCode}</code></td>
-                  <td>{row.fullName}</td>
+                  <td><strong>{row.fullName}</strong></td>
                   <td><StatusBadge status={row.status} /></td>
                   <td><StatusBadge status={row.chainSyncStatus} /></td>
                   <td>
                     <button
                       type="button"
                       className="btn btn-outline"
-                      style={{ padding: '0.28rem 0.6rem', fontSize: '0.78rem' }}
+                      style={{ padding: '0.28rem 0.65rem', fontSize: '0.78rem' }}
                       onClick={() => {
                         setTouristCode(row.touristCode);
-                        runVerification(row.touristCode);
+                        runVerification(row.touristCode, true);
                       }}
                     >
                       Verify On-Chain

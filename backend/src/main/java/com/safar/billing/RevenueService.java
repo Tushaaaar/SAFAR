@@ -94,10 +94,7 @@ public class RevenueService {
 
     @Transactional(readOnly = true)
     public List<SettlementDto> listAllSettlements() {
-        return settlementRepository.findAllByOrderByUpdatedAtDesc()
-                .stream()
-                .map(this::toSettlementDto)
-                .toList();
+        return mapSettlementDtos(settlementRepository.findAllByOrderByUpdatedAtDesc());
     }
 
     @Transactional(readOnly = true)
@@ -107,10 +104,7 @@ public class RevenueService {
             return new OperatorPayoutDashboardDto(null, 0L, 0L, 0L, List.of());
         }
         UUID orgId = orgIdOpt.get();
-        List<SettlementDto> rows = settlementRepository.findByOrgIdOrderByUpdatedAtDesc(orgId)
-                .stream()
-                .map(this::toSettlementDto)
-                .toList();
+        List<SettlementDto> rows = mapSettlementDtos(settlementRepository.findByOrgIdOrderByUpdatedAtDesc(orgId));
 
         long escrow = 0L;
         long released = 0L;
@@ -125,6 +119,19 @@ public class RevenueService {
             }
         }
         return new OperatorPayoutDashboardDto(orgId, escrow, released, hold, rows);
+    }
+
+    private List<SettlementDto> mapSettlementDtos(List<Settlement> settlements) {
+        if (settlements == null || settlements.isEmpty()) {
+            return List.of();
+        }
+        java.util.Set<UUID> bookingIds = settlements.stream()
+                .map(Settlement::getBookingId)
+                .collect(java.util.stream.Collectors.toSet());
+        java.util.Map<UUID, BookingSummaryView> bookingsById = bookingQueryService.findByIds(bookingIds);
+        return settlements.stream()
+                .map(s -> toSettlementDto(s, bookingsById.get(s.getBookingId())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -149,8 +156,7 @@ public class RevenueService {
         );
     }
 
-    private SettlementDto toSettlementDto(Settlement s) {
-        BookingSummaryView booking = bookingQueryService.findById(s.getBookingId()).orElse(null);
+    private SettlementDto toSettlementDto(Settlement s, BookingSummaryView booking) {
         return new SettlementDto(
                 s.getId(),
                 s.getBookingId(),
