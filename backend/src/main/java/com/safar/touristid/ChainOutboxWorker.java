@@ -1,8 +1,11 @@
 package com.safar.touristid;
 
 import com.safar.blockchain.BlockchainIdService;
+import com.safar.common.PostgresClusterLocks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -16,26 +19,56 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ChainOutboxWorker {
 
     private static final Logger log = LoggerFactory.getLogger(ChainOutboxWorker.class);
+    private static final long ADVISORY_LOCK_KEY = 25002_02L;
     private static final int MAX_RETRIES = 5;
+    private static final int MAX_RETRY_TRACKING = 10_000;
 
     private record RetryState(int attempts, Instant nextAttemptAt) {
     }
 
     private final TouristProfileRepository touristProfileRepository;
     private final BlockchainIdService blockchainIdService;
+    private final PostgresClusterLocks clusterLocks;
     private final Map<UUID, RetryState> retryStates = new ConcurrentHashMap<>();
 
     public ChainOutboxWorker(TouristProfileRepository touristProfileRepository,
                              BlockchainIdService blockchainIdService) {
+        this(touristProfileRepository, blockchainIdService, new PostgresClusterLocks());
+    }
+
+    @Autowired
+    public ChainOutboxWorker(TouristProfileRepository touristProfileRepository,
+                             BlockchainIdService blockchainIdService,
+                             ObjectProvider<PostgresClusterLocks> clusterLocksProvider) {
+        this(
+                touristProfileRepository,
+                blockchainIdService,
+                clusterLocksProvider != null
+                        ? clusterLocksProvider.getIfAvailable(PostgresClusterLocks::new)
+                        : new PostgresClusterLocks()
+        );
+    }
+
+    public ChainOutboxWorker(TouristProfileRepository touristProfileRepository,
+                             BlockchainIdService blockchainIdService,
+                             PostgresClusterLocks clusterLocks) {
         this.touristProfileRepository = touristProfileRepository;
         this.blockchainIdService = blockchainIdService;
+        this.clusterLocks = clusterLocks != null ? clusterLocks : new PostgresClusterLocks();
     }
 
     @Scheduled(fixedDelayString = "${safar.outbox.poll-ms:5000}")
     public void processPendingOutbox() {
+        clusterLocks.tryRunLocked(ADVISORY_LOCK_KEY, this::processOutboxBatch);
+    }
+
+    private void processOutboxBatch() {
         List<TouristProfile> pending = touristProfileRepository.findByChainSyncStatusOrderByCreatedAtAsc("PENDING");
         if (pending.isEmpty()) {
             return;
+        }
+        if (retryStates.size() >= MAX_RETRY_TRACKING) {
+            retryStates.clear();
         }
         Instant now = Instant.now();
         for (TouristProfile profile : pending) {

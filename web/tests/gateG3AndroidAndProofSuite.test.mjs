@@ -92,3 +92,27 @@ test('Gate G3 P1-P16 proof runner, tamper toggle script, test-plan.md, and PROOF
   }
   assert.match(reportText, /PASS/);
 });
+
+test('Android release blocks cleartext, encrypts tokens with AndroidKeyStore AES-GCM, and gates demo fallbacks by BuildConfig.DEBUG', () => {
+  const mainNetCfg = fs.readFileSync(path.join(androidMain, 'res/xml/network_security_config.xml'), 'utf8');
+  assert.match(mainNetCfg, /cleartextTrafficPermitted="false"/);
+
+  const debugNetCfg = fs.readFileSync(path.join(repoRoot, 'android/app/src/debug/res/xml/network_security_config.xml'), 'utf8');
+  assert.match(debugNetCfg, /cleartextTrafficPermitted="true"/);
+
+  const appGradle = fs.readFileSync(path.join(repoRoot, 'android/app/build.gradle'), 'utf8');
+  assert.match(appGradle, /buildConfigField\s+"String",\s*"API_BASE_URL"/);
+  assert.match(appGradle, /signingConfigs/);
+
+  const sessionMgr = fs.readFileSync(path.join(javaRoot, 'net/SessionManager.java'), 'utf8');
+  assert.match(sessionMgr, /BuildConfig\.API_BASE_URL/);
+  assert.match(sessionMgr, /AndroidKeyStore/);
+  assert.match(sessionMgr, /AES\/GCM\/NoPadding/);
+  assert.match(sessionMgr, /BuildConfig\.DEBUG\s*\?\s*"Emily Watson"\s*:\s*""/);
+
+  const loginAct = fs.readFileSync(path.join(javaRoot, 'ui/LoginActivity.java'), 'utf8');
+  assert.match(loginAct, /BuildConfig\.DEBUG/);
+
+  const payAct = fs.readFileSync(path.join(javaRoot, 'ui/BookingPaymentActivity.java'), 'utf8');
+  assert.match(payAct, /BuildConfig\.DEBUG/);
+});

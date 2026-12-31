@@ -1,0 +1,75 @@
+name: safar
+
+services:
+  postgres:
+    image: imresamu/postgis:18-3.6-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/18/docker
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:stable
+    restart: unless-stopped
+    entrypoint: ["anvil", "--host", "0.0.0.0", "--chain-id", "31337", "--state", "/data/anvil-state.json", "--state-interval", "10"]
+    volumes:
+      - anvil:/data
+
+  chain-deploy:
+    image: node:24-alpine
+    working_dir: /app
+    volumes:
+      - ./contracts:/app
+    environment:
+      BLOCKCHAIN_RPC_URL: ${BLOCKCHAIN_RPC_URL:-http://anvil:8545}
+    command: sh -c "npm ci --no-audit --no-fund && npx hardhat compile && if [ \"$${BLOCKCHAIN_RPC_URL:-http://anvil:8545}\" = 'http://anvil:8545' ]; then node scripts/deploy.js; fi"
+    depends_on:
+      - anvil
+    restart: "no"
+
+  backend:
+    image: ghcr.io/tushaaaar/safar-backend:${SAFAR_IMAGE_TAG}
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,chain
+      DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/${POSTGRES_DB}}
+      BLOCKCHAIN_RPC_URL: ${BLOCKCHAIN_RPC_URL:-http://anvil:8545}
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      chain-deploy:
+        condition: service_completed_successfully
+
+  web:
+    image: ghcr.io/tushaaaar/safar-web:${SAFAR_IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SAFAR_DOMAIN: ${SAFAR_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  anvil:
+  uploads:
+  caddy_data:
+  caddy_config:

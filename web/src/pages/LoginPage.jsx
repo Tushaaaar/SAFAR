@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { DEMO_MODE } from '../utils/appMode';
 import { resolveHomeRouteForUser } from '../utils/personaWorkspaces';
 
 const WORKSPACE_CARDS = [
@@ -57,8 +58,8 @@ const WORKSPACE_CARDS = [
 export default function LoginPage() {
   const { login, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
-  const [username, setUsername] = useState('police1');
-  const [password, setPassword] = useState('Safar@123');
+  const [username, setUsername] = useState(DEMO_MODE ? 'police1' : '');
+  const [password, setPassword] = useState(DEMO_MODE ? 'Safar@123' : '');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -76,7 +77,7 @@ export default function LoginPage() {
       setError(
         err?.response?.data?.message ||
           err?.message ||
-          'Cannot authenticate — ensure backend on port 8080 is running.'
+          'Authentication failed — verify your credentials or network connection.'
       );
     } finally {
       setSubmitting(false);
@@ -168,11 +169,16 @@ export default function LoginPage() {
               style={{ background: '#14b8a6', color: '#042f2e', fontWeight: 800 }}
               disabled={submitting}
             >
-              {submitting ? 'Opening Isolated Workspace...' : `Sign In as ${username}`}
+              {submitting
+                ? 'Opening Isolated Workspace...'
+                : username
+                ? `Sign In as ${username}`
+                : 'Sign In'}
             </button>
           </form>
         </div>
 
+        {DEMO_MODE && (
         <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
             <div className="eyebrow">6 Role-Isolated Production Consoles</div>
@@ -242,6 +248,7 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );
