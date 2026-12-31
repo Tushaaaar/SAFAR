@@ -11,6 +11,7 @@ import { useAuth } from '../../auth/AuthContext';
 import QrCameraScanner from '../../components/QrCameraScanner';
 import StatusBadge from '../../components/StatusBadge';
 import { emitToast } from '../../components/ToastHost';
+import { DEMO_MODE } from '../../utils/appMode';
 
 const DESK_CONFIG = {
   HOTEL: {
@@ -41,7 +42,7 @@ export default function VerifyTouristPage() {
   const navigate = useNavigate();
   const desk = DESK_CONFIG[persona] || DESK_CONFIG.HOTEL;
 
-  const [qrOrCode, setQrOrCode] = useState(SEED_VERIFIED_QR);
+  const [qrOrCode, setQrOrCode] = useState(DEMO_MODE ? SEED_VERIFIED_QR : '');
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [otpChallenge, setOtpChallenge] = useState(null);
@@ -220,13 +221,15 @@ export default function VerifyTouristPage() {
               <button type="submit" className="btn" disabled={loading}>
                 {loading ? 'Verifying Signature...' : desk.buttonLabel}
               </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => setQrOrCode(SEED_VERIFIED_QR)}
-              >
-                Load Emily Watson Seed QR
-              </button>
+              {DEMO_MODE && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setQrOrCode(SEED_VERIFIED_QR)}
+                >
+                  Load Emily Watson Seed QR
+                </button>
+              )}
             </div>
           </form>
 

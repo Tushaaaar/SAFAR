@@ -1,5 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import axiosClient, { TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../api/axiosClient';
+import axiosClient, {
+  clearStoredAuth,
+  readAuthToken,
+  USER_STORAGE_KEY,
+  writeAuthToken,
+} from '../api/axiosClient';
 import {
   getFallbackWorkspaceForUser,
   resolveHomeRouteForUser,
@@ -19,6 +24,26 @@ const MOCK_USERS = {
   bike1:    { userId: '11111111-1111-1111-1111-111111111106', username: 'bike1',    role: 'OPERATOR', subRole: 'BIKE' },
 };
 
+function readStoredUser() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(USER_STORAGE_KEY) || localStorage.getItem(USER_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredUser(userObj) {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(USER_STORAGE_KEY);
+  if (userObj) {
+    sessionStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userObj));
+  } else {
+    sessionStorage.removeItem(USER_STORAGE_KEY);
+  }
+}
+
 export function getHomeRouteForRole(roleOrUser, subRole = null) {
   if (typeof roleOrUser === 'object' && roleOrUser !== null) {
     return resolveHomeRouteForUser(roleOrUser);
@@ -27,17 +52,10 @@ export function getHomeRouteForRole(roleOrUser, subRole = null) {
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const raw = localStorage.getItem(USER_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
-  const [workspace, setWorkspace] = useState(() => getFallbackWorkspaceForUser(user));
-  const [loading, setLoading] = useState(Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)) && !USE_MOCKS);
+  const [user, setUser] = useState(readStoredUser);
+  const [token, setToken] = useState(readAuthToken);
+  const [workspace, setWorkspace] = useState(() => getFallbackWorkspaceForUser(readStoredUser()));
+  const [loading, setLoading] = useState(() => Boolean(readAuthToken() || readStoredUser()) && !USE_MOCKS);
 
   const applyDocumentTheme = useCallback((u, ws) => {
     if (typeof document === 'undefined') return;
@@ -45,9 +63,8 @@ export function AuthProvider({ children }) {
     document.documentElement.dataset.workspace = themeKey || 'PUBLIC';
   }, []);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
-    localStorage.removeItem(USER_STORAGE_KEY);
+  const clearLocalSession = useCallback(() => {
+    clearStoredAuth();
     setToken(null);
     setUser(null);
     setWorkspace(null);
@@ -56,11 +73,18 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const logout = useCallback(() => {
+    if (!USE_MOCKS) {
+      axiosClient.post('/api/auth/logout').catch(() => {});
+    }
+    clearLocalSession();
+  }, [clearLocalSession]);
+
   useEffect(() => {
-    const onUnauthorized = () => logout();
+    const onUnauthorized = () => clearLocalSession();
     window.addEventListener('safar:unauthorized', onUnauthorized);
     return () => window.removeEventListener('safar:unauthorized', onUnauthorized);
-  }, [logout]);
+  }, [clearLocalSession]);
 
   const refreshWorkspace = useCallback(
     async (targetUser) => {
@@ -87,7 +111,7 @@ export function AuthProvider({ children }) {
   );
 
   useEffect(() => {
-    if (!token || USE_MOCKS) {
+    if ((!token && !user) || USE_MOCKS) {
       applyDocumentTheme(user, getFallbackWorkspaceForUser(user));
       setLoading(false);
       return;
@@ -102,12 +126,15 @@ export function AuthProvider({ children }) {
         const me = meRes.data;
         const ws = wsRes?.data || getFallbackWorkspaceForUser(me);
         setUser(me);
+        if (!token) {
+          setToken('cookie-session');
+        }
         setWorkspace(ws);
-        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(me));
+        writeStoredUser(me);
         applyDocumentTheme(me, ws);
       })
       .catch(() => {
-        if (active) logout();
+        if (active) clearLocalSession();
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -115,7 +142,7 @@ export function AuthProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [token, logout, applyDocumentTheme]);
+  }, [token, clearLocalSession, applyDocumentTheme]);
 
   const login = useCallback(
     async (username, password) => {
@@ -126,8 +153,8 @@ export function AuthProvider({ children }) {
           throw new Error('Invalid mock credentials');
         }
         const mockToken = `mock-jwt-${mock.username}`;
-        localStorage.setItem(TOKEN_STORAGE_KEY, mockToken);
-        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(mock));
+        writeAuthToken(mockToken);
+        writeStoredUser(mock);
         const ws = getFallbackWorkspaceForUser(mock);
         setToken(mockToken);
         setUser(mock);
@@ -148,9 +175,11 @@ export function AuthProvider({ children }) {
         subRole: payload.subRole,
         expiresAt: payload.expiresAt,
       };
-      localStorage.setItem(TOKEN_STORAGE_KEY, payload.token);
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(authUser));
-      setToken(payload.token);
+      const sameOriginMode = !import.meta.env.VITE_API_BASE_URL;
+      const sessionToken = sameOriginMode ? 'cookie-session' : payload.token;
+      writeAuthToken(sessionToken);
+      writeStoredUser(authUser);
+      setToken(sessionToken);
       setUser(authUser);
       await refreshWorkspace(authUser);
       return authUser;
