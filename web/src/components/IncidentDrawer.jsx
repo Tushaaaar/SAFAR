@@ -5,6 +5,7 @@ import {
   verifyIncidentPinByOfficer,
 } from '../api/safetyApi';
 import StatusBadge from './StatusBadge';
+import { emitToast } from './ToastHost';
 
 export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
   const [detail, setDetail] = useState(null);
@@ -44,10 +45,17 @@ export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
       const res = await verifyIncidentPinByOfficer(incidentId, pinInput.trim());
       setPinOutcome(res);
       setPinInput('');
+      if (res?.coercionScriptWarning) {
+        emitToast('COERCION PIN DETECTED — Silent Police Dispatch Activated!', 'danger');
+      } else {
+        emitToast('Safe PIN confirmed by caller — case updated.');
+      }
       await loadDetail();
       onUpdated?.();
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Invalid PIN attempt');
+      const msg = err?.response?.data?.message || err?.message || 'Invalid PIN attempt';
+      setError(msg);
+      emitToast(msg, 'danger');
       await loadDetail();
       onUpdated?.();
     } finally {
@@ -67,6 +75,7 @@ export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
       });
       setDetail(updated);
       setNote('');
+      emitToast(`Case transitioned to ${updated.status} (${updated.assignedUnit || 'Command'}).`);
       onUpdated?.();
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Status update failed');
@@ -83,14 +92,17 @@ export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
 
   return (
     <div className="card" style={{ border: '2px solid var(--brand)', marginTop: '1rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.85rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <h3 style={{ margin: 0 }}>Police Command Incident Drawer</h3>
-          {detail && <StatusBadge status={detail.type} />}
-          {detail && <StatusBadge status={detail.status} />}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.9rem' }}>
+        <div>
+          <div className="eyebrow">TACTICAL CASE DOSSIER · SEC-4 DUAL-PIN &amp; P14 APPEND-ONLY AUDIT</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0 }}>Police Command Incident Drawer</h3>
+            {detail && <StatusBadge status={detail.type} />}
+            {detail && <StatusBadge status={detail.status} />}
+          </div>
         </div>
         <button type="button" className="btn btn-outline" onClick={onClose}>
-          Close Drawer
+          Close Dossier
         </button>
       </div>
 
@@ -110,34 +122,39 @@ export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
         <p style={{ color: 'var(--muted)' }}>Loading incident dossier...</p>
       ) : (
         <div className="grid-2">
-          <div style={{ display: 'grid', gap: '0.75rem' }}>
-            <div style={{ background: 'var(--surface-alt)', padding: '0.9rem', borderRadius: '0.6rem', display: 'grid', gap: '0.35rem', fontSize: '0.88rem' }}>
+          <div style={{ display: 'grid', gap: '0.8rem' }}>
+            <div style={{ background: 'var(--surface-alt)', border: '1px solid var(--border)', padding: '0.95rem', borderRadius: '0.65rem', display: 'grid', gap: '0.38rem', fontSize: '0.88rem' }}>
               <div><strong>Tourist:</strong> {detail.touristName || '—'} (<code>{detail.touristCode || '—'}</code>)</div>
-              <div><strong>Emergency Phone (Police Authorized):</strong> {detail.touristPhone || '—'}</div>
-              <div><strong>Next-of-Kin Contact:</strong> {detail.emergencyContact || '—'}</div>
-              {detail.driverPhone && <div><strong>Assigned Cab Driver Phone:</strong> {detail.driverPhone}</div>}
+              <div><strong>Emergency Phone (Police Vault Unmasked):</strong> <span className="mono">{detail.touristPhone || '—'}</span></div>
+              <div><strong>Next-of-Kin Contact:</strong> <span className="mono">{detail.emergencyContact || '—'}</span></div>
+              {detail.driverPhone && <div><strong>Assigned Cab Driver Phone:</strong> <span className="mono">{detail.driverPhone}</span></div>}
               <div>
-                <strong>Coordinates:</strong>{' '}
-                {typeof detail.lat === 'number' && typeof detail.lng === 'number'
-                  ? `${detail.lat.toFixed(5)}, ${detail.lng.toFixed(5)}`
-                  : '—'}
+                <strong>Last PostGIS Fix:</strong>{' '}
+                <span className="mono">
+                  {typeof detail.lat === 'number' && typeof detail.lng === 'number'
+                    ? `${detail.lat.toFixed(5)}, ${detail.lng.toFixed(5)}`
+                    : '—'}
+                </span>
               </div>
-              <div><strong>Summary:</strong> {detail.summaryNote || '—'}</div>
-              <div><strong>Assigned Unit:</strong> {detail.assignedUnit || 'Unassigned'}</div>
+              <div><strong>Trigger Summary:</strong> {detail.summaryNote || '—'}</div>
+              <div><strong>Assigned Patrol Unit:</strong> <code>{detail.assignedUnit || 'Unassigned'}</code></div>
             </div>
 
-            <form onSubmit={handleVerifyPin} style={{ border: '1px solid var(--border)', padding: '0.85rem', borderRadius: '0.6rem', display: 'grid', gap: '0.55rem' }}>
+            <form onSubmit={handleVerifyPin} style={{ border: '1px solid var(--border)', padding: '0.9rem', borderRadius: '0.65rem', display: 'grid', gap: '0.55rem' }}>
               <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
                 Officer Voice Call Dual-PIN Verification (`SEC-4` / `P12`)
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-                Attempts used: {detail.pinAttempts}/3 · {detail.pinLocked ? 'LOCKED (Escrow Frozen)' : 'Enter spoken PIN (e.g. Safe 1234 vs Coerced 9999)'}
+                Attempts used: <span className="mono">{detail.pinAttempts}/3</span> ·{' '}
+                {detail.pinLocked
+                  ? 'LOCKED — Active Booking Escrows Frozen (`ON_HOLD_SAFETY`)'
+                  : 'Enter spoken PIN from voice check (e.g. Safe 1234 vs Coerced 9999)'}
               </div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <input
                   type="password"
-                  className="input"
-                  placeholder="Enter spoken 4-6 digit PIN"
+                  className="input mono"
+                  placeholder="Spoken 4-6 digit PIN"
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
                   disabled={detail.pinLocked || loading}
@@ -149,8 +166,8 @@ export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
               </div>
             </form>
 
-            <form onSubmit={handleStatusUpdate} style={{ border: '1px solid var(--border)', padding: '0.85rem', borderRadius: '0.6rem', display: 'grid', gap: '0.6rem' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Dispatch &amp; Case Status Transition</div>
+            <form onSubmit={handleStatusUpdate} style={{ border: '1px solid var(--border)', padding: '0.9rem', borderRadius: '0.65rem', display: 'grid', gap: '0.6rem' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Patrol Dispatch &amp; Case Status Transition</div>
               <div className="grid-2" style={{ gap: '0.6rem' }}>
                 <select className="select" value={statusTarget} onChange={(e) => setStatusTarget(e.target.value)}>
                   <option value="CALLING">CALLING (Voice Check)</option>
@@ -159,7 +176,7 @@ export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
                   <option value="FALSE_ALARM">FALSE_ALARM</option>
                 </select>
                 <input
-                  className="input"
+                  className="input mono"
                   placeholder="Assigned Patrol Unit"
                   value={assignedUnit}
                   onChange={(e) => setAssignedUnit(e.target.value)}
@@ -167,7 +184,7 @@ export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
               </div>
               <input
                 className="input"
-                placeholder="Command audit note..."
+                placeholder="Command dispatch audit note..."
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
@@ -181,25 +198,25 @@ export default function IncidentDrawer({ incidentId, onClose, onUpdated }) {
             <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
               Immutable Append-Only Event Timeline (`incident_events` Trigger `P14`)
             </div>
-            <div style={{ maxHeight: 360, overflowY: 'auto', display: 'grid', gap: '0.5rem' }}>
+            <div style={{ maxHeight: 390, overflowY: 'auto', display: 'grid', gap: '0.5rem' }}>
               {(detail.events || []).map((ev) => (
                 <div
                   key={ev.id}
                   style={{
                     background: 'var(--surface-alt)',
                     border: '1px solid var(--border)',
-                    borderRadius: '0.5rem',
-                    padding: '0.6rem 0.75rem',
+                    borderRadius: '0.55rem',
+                    padding: '0.65rem 0.8rem',
                     fontSize: '0.83rem',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
                     <code>{ev.eventType}</code>
-                    <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
+                    <span className="mono" style={{ color: 'var(--muted)', fontWeight: 400, fontSize: '0.76rem' }}>
                       {ev.createdAt ? new Date(ev.createdAt).toLocaleTimeString() : ''}
                     </span>
                   </div>
-                  {ev.notes && <div style={{ marginTop: '0.2rem', color: 'var(--text)' }}>{ev.notes}</div>}
+                  {ev.notes && <div style={{ marginTop: '0.22rem', color: 'var(--text)' }}>{ev.notes}</div>}
                 </div>
               ))}
             </div>

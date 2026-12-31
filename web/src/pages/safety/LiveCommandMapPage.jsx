@@ -7,6 +7,7 @@ import IncidentDrawer from '../../components/IncidentDrawer';
 import RiskZoneLayer from '../../components/RiskZoneLayer';
 import RouteLayer from '../../components/RouteLayer';
 import StatusBadge from '../../components/StatusBadge';
+import { emitToast } from '../../components/ToastHost';
 
 const SHILLONG_CENTER = [25.5788, 91.8933];
 const CRITICAL_TYPES = new Set(['SOS_POLICE', 'SOS_AMBULANCE', 'SILENT_DISTRESS', 'PIN_LOCKOUT_ALERT']);
@@ -39,6 +40,10 @@ export default function LiveCommandMapPage() {
           const filtered = prev.filter((a) => a.incidentId !== incoming.incidentId);
           return [incoming, ...filtered].slice(0, 60);
         });
+        emitToast(
+          `Incoming ${incoming.type}: ${incoming.touristName || incoming.touristCode || 'Corridor Alert'}`,
+          CRITICAL_TYPES.has(incoming.type) ? 'danger' : 'ok'
+        );
       },
     });
     return () => {
@@ -55,36 +60,66 @@ export default function LiveCommandMapPage() {
         lng: 91.8933,
         note: 'Shillong Command Center live STOMP verification (<1s)',
       });
+      emitToast('Dispatched live SOS_POLICE probe over STOMP /topic/safety/alerts.');
     } catch {
-      // Non-fatal if dev endpoint disabled in prod profile
+      emitToast('Dev STOMP probe endpoint unavailable in active profile.', 'danger');
     } finally {
       setSendingDemo(false);
     }
   };
 
+  const criticalCount = alerts.filter((a) => CRITICAL_TYPES.has(a.type)).length;
+
   return (
     <div className="page-shell">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+      <div className="workspace-hero">
         <div>
-          <h2 style={{ margin: 0 }}>SAFAR Safety &amp; Police Live Command Map</h2>
-          <span style={{ color: 'var(--muted)', fontSize: '0.88rem' }}>
-            Meghalaya Corridor (Shillong · Mawkdok · Cherrapunji) — Real-Time STOMP Feed, Active Trips ({activeTrips.length}) &amp; Risk Zones ({riskZones.length})
-          </span>
+          <div className="eyebrow">MEGHALAYA TOURIST POLICE TACTICAL DECK · 24X7 CORRIDOR WATCH</div>
+          <h2 style={{ margin: 0 }}>Live Corridor Command Map &amp; Real-Time STOMP Feed</h2>
+          <div style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: '0.2rem' }}>
+            Guwahati · Nongpoh · Shillong · Mawkdok · Cherrapunji — Sub-second emergency telemetry, Dual-PIN coercion alerts (`SEC-4`), and active corridor cabs.
+          </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <StatusBadge status={wsStatus} label={wsStatus === 'LIVE' ? 'STOMP LIVE' : 'RECONNECTING'} />
+          <span className={wsStatus === 'LIVE' ? 'badge badge-ok' : 'badge badge-warn'}>
+            {wsStatus === 'LIVE' && <span className="pulse-dot" />}
+            {wsStatus === 'LIVE' ? 'STOMP LIVE' : 'RECONNECTING'}
+          </span>
           <button type="button" className="btn btn-outline" onClick={loadCommandSnapshot}>
-            Refresh Map
+            Refresh Feed
           </button>
-          <button type="button" className="btn btn-outline" onClick={handleTestAlert} disabled={sendingDemo}>
-            {sendingDemo ? 'Sending...' : 'Test STOMP Alert'}
+          <button type="button" className="btn" onClick={handleTestAlert} disabled={sendingDemo}>
+            {sendingDemo ? 'Sending Probe...' : 'Test Live STOMP SOS'}
           </button>
         </div>
       </div>
 
+      <div className="hud-ribbon">
+        <div className="kpi-card">
+          <div className="kpi-label">WebSocket Broker (`/ws`)</div>
+          <div className="kpi-value" style={{ color: wsStatus === 'LIVE' ? 'var(--ok)' : 'var(--warn)' }}>
+            {wsStatus}
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Critical SOS / Coercion</div>
+          <div className="kpi-value" style={{ color: criticalCount > 0 ? 'var(--danger)' : 'var(--ok)' }}>
+            {criticalCount}
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Monitored Corridor Fleet</div>
+          <div className="kpi-value" style={{ color: 'var(--brand)' }}>{activeTrips.length}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Active Hazard Geofences</div>
+          <div className="kpi-value" style={{ color: 'var(--warn)' }}>{riskZones.length}</div>
+        </div>
+      </div>
+
       <div className="command-grid">
-        <div className="card" style={{ padding: 0, overflow: 'hidden', minHeight: 520 }}>
-          <MapContainer center={SHILLONG_CENTER} zoom={10} style={{ width: '100%', height: '100%', minHeight: 520 }}>
+        <div className="card" style={{ padding: 0, overflow: 'hidden', minHeight: 540 }}>
+          <MapContainer center={SHILLONG_CENTER} zoom={10} style={{ width: '100%', height: '100%', minHeight: 540 }}>
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -129,39 +164,49 @@ export default function LiveCommandMapPage() {
 
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: 560, overflowY: 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0 }}>Live Alert Stream</h3>
+            <div>
+              <div className="eyebrow" style={{ marginBottom: 0 }}>PRIORITY TRIAGE QUEUE</div>
+              <h3 style={{ margin: 0 }}>Live Alert Stream</h3>
+            </div>
             <span className="badge badge-neutral">{alerts.length} Active</span>
           </div>
 
           {alerts.length === 0 ? (
-            <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-              Listening on <code>/topic/safety/alerts</code>. Click any incoming alert to open the Officer Dual-PIN &amp; Dispatch Drawer.
+            <p style={{ color: 'var(--muted)', fontSize: '0.88rem' }}>
+              Listening on <code>/topic/safety/alerts</code>. Click any incoming alert to open the Officer Dual-PIN &amp; Patrol Dispatch Dossier.
             </p>
           ) : (
             alerts.map((alert) => {
               const isCritical = CRITICAL_TYPES.has(alert.type);
+              const isSelected = selectedIncidentId === alert.incidentId;
               return (
                 <div
                   key={alert.incidentId}
                   onClick={() => setSelectedIncidentId(alert.incidentId)}
                   style={{
                     cursor: 'pointer',
-                    padding: '0.8rem',
-                    borderRadius: '0.6rem',
-                    border: `1px solid ${isCritical ? '#fecaca' : '#fde68a'}`,
+                    padding: '0.85rem',
+                    borderRadius: '0.65rem',
+                    border: `${isSelected ? '2px' : '1px'} solid ${
+                      isSelected
+                        ? 'var(--brand)'
+                        : isCritical
+                        ? 'var(--danger-border)'
+                        : 'var(--warn-border)'
+                    }`,
                     background: isCritical ? 'var(--danger-bg)' : 'var(--warn-bg)',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
                     <StatusBadge status={alert.type} />
-                    <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                    <span className="mono" style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
                       {alert.createdAt ? new Date(alert.createdAt).toLocaleTimeString() : ''}
                     </span>
                   </div>
                   <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
-                    {alert.touristName || 'Tourist'} ({alert.touristCode || '—'})
+                    {alert.touristName || 'Tourist'} (<code>{alert.touristCode || '—'}</code>)
                   </div>
-                  <div style={{ fontSize: '0.83rem', color: 'var(--muted)', marginTop: '0.2rem' }}>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginTop: '0.22rem' }}>
                     {alert.summaryNote}
                   </div>
                 </div>

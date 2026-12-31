@@ -310,9 +310,21 @@ public class IncidentServiceImpl implements IncidentTriggerService {
                         .map(s -> s.trim().toUpperCase(Locale.ROOT))
                         .filter(s -> !s.isEmpty())
                         .toList();
-        return incidentRepository.findByStatusInOrderByCreatedAtDesc(statuses)
-                .stream()
-                .map(this::toAlertDto)
+        List<Incident> rows = incidentRepository.findByStatusInOrderByCreatedAtDesc(statuses);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> touristIds = rows.stream().map(Incident::getTouristId).collect(Collectors.toSet());
+        java.util.Map<UUID, TouristInternalView> touristsById = touristLookupService.findByIds(touristIds);
+        return rows.stream()
+                .map(inc -> {
+                    TouristInternalView t = touristsById.get(inc.getTouristId());
+                    return IncidentAlertDto.fromEntity(
+                            inc,
+                            t != null ? t.touristCode() : null,
+                            t != null ? t.fullName() : null
+                    );
+                })
                 .toList();
     }
 
