@@ -12,6 +12,8 @@ import { useAuth } from '../../auth/AuthContext';
 import RouteLayer from '../../components/RouteLayer';
 import StatusBadge from '../../components/StatusBadge';
 import { emitToast } from '../../components/ToastHost';
+import { DEMO_MODE } from '../../utils/appMode';
+import { TILE_ATTRIBUTION, TILE_URL } from '../../utils/mapTiles';
 
 const CORRIDOR_PRESET = [
   { lat: 26.1061, lng: 91.5859 },
@@ -40,7 +42,9 @@ export default function CabTripsPage() {
   const [trips, setTrips] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [selectedTrip, setSelectedTrip] = useState(null);
-  const [touristCode, setTouristCode] = useState(queryTouristCode || 'SAFAR-2026-0001');
+  const [touristCode, setTouristCode] = useState(
+    queryTouristCode || (DEMO_MODE ? 'SAFAR-2026-0001' : '')
+  );
   const [bookingId, setBookingId] = useState('');
   const [driverName, setDriverName] = useState('Bantei Kharkongor');
   const [driverPhone, setDriverPhone] = useState('+91-98630-44221');
@@ -289,10 +293,7 @@ export default function CabTripsPage() {
 
         <div className="card" style={{ padding: 0, overflow: 'hidden', minHeight: 430 }}>
           <MapContainer center={[25.75, 91.82]} zoom={9} style={{ width: '100%', height: '100%', minHeight: 430 }}>
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
+            <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} />
             <MapClickWaypointAdder
               onAddPoint={(pt) => {
                 setSelectedTrip(null);
@@ -342,15 +343,17 @@ export default function CabTripsPage() {
                     </button>
                     {t.status === 'ACTIVE' && (
                       <>
-                        <button
-                          type="button"
-                          className="btn btn-outline"
-                          style={{ padding: '0.28rem 0.55rem', fontSize: '0.78rem' }}
-                          disabled={busy}
-                          onClick={() => handleSimulateDrive(t.tripId)}
-                        >
-                          Simulate Drive (`P10`)
-                        </button>
+                        {DEMO_MODE && (
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{ padding: '0.28rem 0.55rem', fontSize: '0.78rem' }}
+                            disabled={busy}
+                            onClick={() => handleSimulateDrive(t.tripId)}
+                          >
+                            Simulate Drive (`P10`)
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn"
