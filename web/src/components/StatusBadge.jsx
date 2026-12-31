@@ -1,8 +1,39 @@
 import React from 'react';
 
-const OK_STATES = new Set(['ACTIVE', 'VALID', 'VERIFIED', 'RELEASED', 'ANCHORED', 'LIVE', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED']);
-const DANGER_STATES = new Set(['REVOKED', 'LOST', 'EXPIRED', 'INVALID', 'ON_HOLD_SAFETY', 'TAMPERED', 'FAILED', 'SOS_POLICE', 'SOS_AMBULANCE', 'SILENT_DISTRESS']);
-const WARN_STATES = new Set(['PENDING', 'ESCROW_HELD', 'RECONNECTING', 'ROUTE_DEVIATION', 'SIGNAL_LOSS', 'RISK_ZONE', 'CALLING']);
+const OK_STATES = new Set([
+  'ACTIVE',
+  'VALID',
+  'VERIFIED',
+  'RELEASED',
+  'ANCHORED',
+  'LIVE',
+  'CONFIRMED',
+  'CHECKED_IN',
+  'COMPLETED',
+]);
+const DANGER_STATES = new Set([
+  'REVOKED',
+  'LOST',
+  'EXPIRED',
+  'INVALID',
+  'ON_HOLD_SAFETY',
+  'TAMPERED',
+  'FAILED',
+  'SOS_POLICE',
+  'SOS_AMBULANCE',
+  'SILENT_DISTRESS',
+  'PIN_LOCKOUT_ALERT',
+]);
+const WARN_STATES = new Set([
+  'PENDING',
+  'ESCROW_HELD',
+  'RECONNECTING',
+  'ROUTE_DEVIATION',
+  'SIGNAL_LOSS',
+  'RISK_ZONE',
+  'CALLING',
+  'DISPATCHED',
+]);
 
 export default function StatusBadge({ status, label }) {
   const key = String(status || '').toUpperCase();

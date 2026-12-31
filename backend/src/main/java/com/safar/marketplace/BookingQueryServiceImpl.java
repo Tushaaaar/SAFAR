@@ -7,9 +7,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Primary
@@ -42,18 +47,32 @@ public class BookingQueryServiceImpl implements BookingQueryService {
             String category = listingRepository.findById(b.getListingId())
                     .map(Listing::getCategory)
                     .orElse("CAB");
-            return new BookingSummaryView(
-                    b.getId(),
-                    b.getBookingCode(),
-                    b.getTouristId(),
-                    b.getOrgId(),
-                    b.getListingId(),
-                    category,
-                    b.getTripId(),
-                    b.getGrossPaise(),
-                    b.getStatus()
-            );
+            return toSummaryView(b, category);
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, BookingSummaryView> findByIds(Set<UUID> bookingIds) {
+        if (bookingIds == null || bookingIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Booking> bookings = bookingRepository.findAllById(bookingIds);
+        if (bookings.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> listingIds = bookings.stream().map(Booking::getListingId).collect(Collectors.toSet());
+        Map<UUID, Listing> listingsById = listingRepository.findAllById(listingIds)
+                .stream()
+                .collect(Collectors.toMap(Listing::getId, Function.identity()));
+
+        Map<UUID, BookingSummaryView> out = new LinkedHashMap<>(bookings.size());
+        for (Booking b : bookings) {
+            Listing listing = listingsById.get(b.getListingId());
+            String category = listing != null ? listing.getCategory() : "CAB";
+            out.put(b.getId(), toSummaryView(b, category));
+        }
+        return out;
     }
 
     @Override
@@ -106,5 +125,36 @@ public class BookingQueryServiceImpl implements BookingQueryService {
             return Optional.empty();
         }
         return operatorOrgRepository.findByOwnerUserId(ownerUserId).map(OperatorOrg::getId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<OperatorOrgSummaryView> findOrgSummaryByOwnerUserId(UUID ownerUserId) {
+        if (ownerUserId == null) {
+            return Optional.empty();
+        }
+        return operatorOrgRepository.findByOwnerUserId(ownerUserId)
+                .map(org -> new OperatorOrgSummaryView(
+                        org.getId(),
+                        org.getOrgName(),
+                        org.getCategory(),
+                        org.getCity(),
+                        org.getGstin(),
+                        org.isVerifiedBadge()
+                ));
+    }
+
+    private static BookingSummaryView toSummaryView(Booking b, String category) {
+        return new BookingSummaryView(
+                b.getId(),
+                b.getBookingCode(),
+                b.getTouristId(),
+                b.getOrgId(),
+                b.getListingId(),
+                category,
+                b.getTripId(),
+                b.getGrossPaise(),
+                b.getStatus()
+        );
     }
 }
