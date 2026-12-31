@@ -23,7 +23,7 @@
         <jts.version>1.20.0</jts.version>
         <springdoc.version>3.3.0</springdoc.version>
         <razorpay.version>1.4.10</razorpay.version>
-        <bouncycastle.version>1.80</bouncycastle.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
     </properties>
 
     <dependencies>
