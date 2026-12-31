@@ -8,6 +8,8 @@ import RiskZoneLayer from '../../components/RiskZoneLayer';
 import RouteLayer from '../../components/RouteLayer';
 import StatusBadge from '../../components/StatusBadge';
 import { emitToast } from '../../components/ToastHost';
+import { DEMO_MODE } from '../../utils/appMode';
+import { TILE_ATTRIBUTION, TILE_URL } from '../../utils/mapTiles';
 
 const SHILLONG_CENTER = [25.5788, 91.8933];
 const CRITICAL_TYPES = new Set(['SOS_POLICE', 'SOS_AMBULANCE', 'SILENT_DISTRESS', 'PIN_LOCKOUT_ALERT']);
@@ -88,9 +90,11 @@ export default function LiveCommandMapPage() {
           <button type="button" className="btn btn-outline" onClick={loadCommandSnapshot}>
             Refresh Feed
           </button>
-          <button type="button" className="btn" onClick={handleTestAlert} disabled={sendingDemo}>
-            {sendingDemo ? 'Sending Probe...' : 'Test Live STOMP SOS'}
-          </button>
+          {DEMO_MODE && (
+            <button type="button" className="btn" onClick={handleTestAlert} disabled={sendingDemo}>
+              {sendingDemo ? 'Sending Probe...' : 'Test Live STOMP SOS'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -120,10 +124,7 @@ export default function LiveCommandMapPage() {
       <div className="command-grid">
         <div className="card" style={{ padding: 0, overflow: 'hidden', minHeight: 540 }}>
           <MapContainer center={SHILLONG_CENTER} zoom={10} style={{ width: '100%', height: '100%', minHeight: 540 }}>
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
+            <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} />
 
             <RiskZoneLayer zones={riskZones} />
 

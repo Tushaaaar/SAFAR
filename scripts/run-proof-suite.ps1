@@ -31,9 +31,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "Backend Maven test suite failed with exit code $LASTEXITCODE"
 }
 
-# 2. Web Gate G2 (12 Pages + Money/Projection/HMAC) & Gate G3 (19 Android Classes + SDK 36 + P1-P16 Artifacts)
-Write-Host "`n[2/3] Running Gate G2 Web & Gate G3 Android/Proof Contract Tests (Node Test Runner)..." -ForegroundColor Yellow
-& node --test "$RepoRoot\web\tests\gateG2RoutesAndMath.test.mjs" "$RepoRoot\web\tests\gateG3AndroidAndProofSuite.test.mjs"
+# 2. Web Gate G2 (12 Pages + Money/Projection/HMAC), Gate G3 (19 Android Classes + SDK 36 + P1-P16), & Production Readiness
+Write-Host "`n[2/3] Running Gate G2 Web, Gate G3 Android/Proof, & Production Readiness Tests (Node Test Runner)..." -ForegroundColor Yellow
+& node --test "$RepoRoot\web\tests\gateG2RoutesAndMath.test.mjs" "$RepoRoot\web\tests\gateG3AndroidAndProofSuite.test.mjs" "$RepoRoot\web\tests\productionReadiness.test.mjs"
 if ($LASTEXITCODE -ne 0) {
     throw "Node Gate G2/G3 verification tests failed with exit code $LASTEXITCODE"
 }
