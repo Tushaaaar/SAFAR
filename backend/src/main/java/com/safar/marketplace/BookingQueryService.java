@@ -30,4 +30,7 @@ public interface BookingQueryService {
     default Optional<OperatorOrgSummaryView> findOrgSummaryByOwnerUserId(UUID ownerUserId) {
         return Optional.empty();
     }
+
+    default void markBookingConfirmedIfPending(UUID bookingId) {
+    }
 }

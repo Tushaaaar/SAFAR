@@ -119,6 +119,20 @@ public class BookingQueryServiceImpl implements BookingQueryService {
     }
 
     @Override
+    @Transactional
+    public void markBookingConfirmedIfPending(UUID bookingId) {
+        if (bookingId == null) {
+            return;
+        }
+        bookingRepository.findById(bookingId).ifPresent(booking -> {
+            if ("PENDING_PAYMENT".equalsIgnoreCase(booking.getStatus())) {
+                booking.setStatus("CONFIRMED");
+                bookingRepository.save(booking);
+            }
+        });
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<UUID> findOrgIdByOwnerUserId(UUID ownerUserId) {
         if (ownerUserId == null) {

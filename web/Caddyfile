@@ -1,0 +1,31 @@
+{$SAFAR_DOMAIN} {
+	encode zstd gzip
+
+	@backend path /api/* /ws /ws/* /ws-sockjs/* /actuator/health /actuator/health/*
+	handle @backend {
+		reverse_proxy backend:8080 {
+			health_uri /actuator/health/readiness
+			health_interval 10s
+			health_timeout 3s
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), geolocation=(self), microphone=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://checkout.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; connect-src 'self' wss://{$SAFAR_DOMAIN} https://api.razorpay.com https://lumberjack.razorpay.com; img-src 'self' data: blob: {$SAFAR_TILE_IMG_SRC:https://*.tile.openstreetmap.org}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+		-Server
+	}
+}

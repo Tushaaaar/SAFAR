@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { verifyTouristBookingPayment } from '../api/marketplaceApi';
+import { DEMO_MODE } from '../utils/appMode';
 import { buildSandboxPaymentProof, formatInrFromPaise } from '../utils/moneyAndProjection';
 import StatusBadge from './StatusBadge';
 
@@ -25,16 +26,22 @@ export default function PaymentCheckoutModal({ checkoutSession, onClose, onVerif
 
   if (!checkoutSession) return null;
   const { booking, paymentOrder } = checkoutSession;
-  const isLiveRazorpayTest =
+  const isLiveRazorpay =
     paymentOrder?.gatewayMode === 'RAZORPAY' && Boolean(paymentOrder?.razorpayKeyId);
+  const isTestKey = String(paymentOrder?.razorpayKeyId || '').startsWith('rzp_test_');
+  const allowSandboxForm = DEMO_MODE && paymentOrder?.gatewayMode === 'SANDBOX';
 
-  const handleRazorpayTestCheckout = async () => {
+  const handleRazorpayCheckout = async () => {
     setError('');
     setProcessing(true);
     const loaded = await loadRazorpaySdk();
     if (!loaded || !window.Razorpay) {
       setProcessing(false);
-      setError('Razorpay SDK unavailable offline — click "Simulate Sandbox Capture" below.');
+      setError(
+        DEMO_MODE
+          ? 'Razorpay SDK unavailable offline — use Sandbox mode in local demo.'
+          : 'Unable to reach Razorpay Checkout. Check your internet connection and retry.'
+      );
       return;
     }
 
@@ -117,13 +124,15 @@ export default function PaymentCheckoutModal({ checkoutSession, onClose, onVerif
           </div>
         </div>
 
-        {isLiveRazorpayTest ? (
+        {isLiveRazorpay ? (
           <div style={{ display: 'grid', gap: '0.7rem' }}>
-            <button type="button" className="btn" onClick={handleRazorpayTestCheckout} disabled={processing}>
-              {processing ? 'Waiting for Razorpay...' : `Pay ${formatInrFromPaise(booking.grossPaise)} with Razorpay Test Mode`}
+            <button type="button" className="btn" onClick={handleRazorpayCheckout} disabled={processing}>
+              {processing
+                ? 'Waiting for Razorpay...'
+                : `Pay ${formatInrFromPaise(booking.grossPaise)} via Razorpay${isTestKey ? ' (Test Mode)' : ''}`}
             </button>
           </div>
-        ) : (
+        ) : allowSandboxForm ? (
           <form onSubmit={handleSandboxCapture} style={{ display: 'grid', gap: '0.8rem' }}>
             <div className="pill-tabs" style={{ marginBottom: 0 }}>
               <button type="button" className={method === 'UPI' ? 'pill-tab active' : 'pill-tab'} onClick={() => setMethod('UPI')}>
@@ -150,6 +159,10 @@ export default function PaymentCheckoutModal({ checkoutSession, onClose, onVerif
               {processing ? 'Verifying HMAC & Posting 4-Account Ledger...' : `Pay ${formatInrFromPaise(booking.grossPaise)} Into SAFAR Escrow`}
             </button>
           </form>
+        ) : (
+          <div className="badge badge-danger" style={{ padding: '0.6rem 0.85rem' }}>
+            Razorpay gateway order required in production mode.
+          </div>
         )}
 
         {error && (
