@@ -2,7 +2,6 @@ package com.safar.config;
 
 import com.safar.auth.JwtAuthFilter;
 import com.safar.auth.LoginRateLimitFilter;
-import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,40 +35,17 @@ public class SecurityConfig {
     private final LoginRateLimitFilter loginRateLimitFilter;
     private final Environment environment;
     private final String allowedOriginPatternsCsv;
-    private final String jwtSecret;
-    private final String aesKey;
-    private final String blindSecret;
-    private final String qrSecret;
 
     public SecurityConfig(
             JwtAuthFilter jwtAuthFilter,
             LoginRateLimitFilter loginRateLimitFilter,
             Environment environment,
-            @Value("${safar.cors.allowed-origin-patterns:http://localhost:5173,http://127.0.0.1:5173,http://192.168.*.*:5173,https://*.trycloudflare.com}") String allowedOriginPatternsCsv,
-            @Value("${safar.jwt.secret}") String jwtSecret,
-            @Value("${safar.crypto.aes-key:safar-dev-only-aes256-key-32byte}") String aesKey,
-            @Value("${safar.crypto.blind-index-secret:safar-dev-only-hmac-blind-idx-key}") String blindSecret,
-            @Value("${safar.crypto.qr-hmac-secret:safar-dev-only-qr-hmac-secret-key}") String qrSecret
+            @Value("${safar.cors.allowed-origin-patterns:http://localhost:5173,http://127.0.0.1:5173,http://192.168.*.*:5173,https://*.trycloudflare.com}") String allowedOriginPatternsCsv
     ) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.loginRateLimitFilter = loginRateLimitFilter;
         this.environment = environment;
         this.allowedOriginPatternsCsv = allowedOriginPatternsCsv;
-        this.jwtSecret = jwtSecret;
-        this.aesKey = aesKey;
-        this.blindSecret = blindSecret;
-        this.qrSecret = qrSecret;
-    }
-
-    @PostConstruct
-    void failFastIfDefaultSecretsInProd() {
-        boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
-        if (isProd && (jwtSecret.contains("safar-dev-only")
-                || aesKey.contains("safar-dev-only")
-                || blindSecret.contains("safar-dev-only")
-                || qrSecret.contains("safar-dev-only"))) {
-            throw new IllegalStateException("SEC-2 violation: default safar-dev-only cryptographic secrets cannot run in prod profile");
-        }
     }
 
     @Bean
@@ -93,7 +69,13 @@ public class SecurityConfig {
                 .toList();
         cors.setAllowedOriginPatterns(patterns);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id", "X-Razorpay-Signature"));
+        cors.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                "X-Request-Id",
+                "X-Requested-With",
+                "X-Razorpay-Signature"
+        ));
         cors.setExposedHeaders(List.of("X-Request-Id"));
         cors.setAllowCredentials(true);
         cors.setMaxAge(3600L);
@@ -132,7 +114,7 @@ public class SecurityConfig {
                     if (!isProd) {
                         auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/api/dev/**").permitAll();
                     }
-                    auth.requestMatchers("/api/auth/me", "/api/workspace/bootstrap", "/api/files/photos/**").authenticated();
+                    auth.requestMatchers("/api/auth/me", "/api/auth/logout", "/api/workspace/bootstrap", "/api/files/photos/**").authenticated();
 
                     // Strict Safety Sub-Role Isolation (BOOTH vs POLICE)
                     auth.requestMatchers(HttpMethod.GET, "/api/safety/booth/tourists/**").hasAnyAuthority("SUBROLE_BOOTH", "SUBROLE_POLICE");

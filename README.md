@@ -20,6 +20,8 @@ cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 cd web && npm install && npm run dev
 ```
 
+> **Production Deployment (AWS Amplify Free Tier + ₹0 Student Stack):** See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [amplify.yml](amplify.yml).
+
 ---
 
 ## 5 Full-Stack Railway Blocks
@@ -40,7 +42,7 @@ cd web && npm install && npm run dev
 |---|---|
 | **Backend** | Java **25 LTS** + Spring Boot **`4.1.4`** + Jackson 3 + Testcontainers 2.0 |
 | **Spatial DB** | `imresamu/postgis:18-3.6-bookworm` (`amd64` + `arm64` native, SRID `4326`) |
-| **Blockchain** | Hardhat **`3.x`** + Solidity **`0.8.36`** (`0x5FbDB2315678afecb367f032d93F642f64180aa`) |
+| **Blockchain** | Hardhat **`3.x`** + Solidity **`0.8.36`** (`0x5FbDB2315678afecb367f032d93F642f64180aa3`) + Sepolia/Amoy EIP-155 Signer |
 | **Web Portal** | Node **`>=22.13`** (`24` LTS) + React **`19.1`** + Vite **`8.x`** + `react-leaflet 5` |
 | **Android** | AGP **`8.9.1`** + Gradle **`8.11.1`** + `compileSdk` / `targetSdk 36` (`minSdk 26`, Java 17) |
 | **Payments** | Razorpay Test Mode (`razorpay-java:1.4.10`, `checkout.js`, `checkout:1.6.41`) + Sandbox Fallback |

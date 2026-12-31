@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -13,6 +14,7 @@ import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.safar.BuildConfig;
 import com.safar.net.ApiClient;
 import com.safar.net.SafarApiService;
 import com.safar.net.SessionManager;
@@ -50,18 +52,26 @@ public class LoginActivity extends AppCompatActivity {
 
         serverUrlBadge = new TextView(this);
         serverUrlBadge.setPadding(0, 12, 0, 24);
-        updateServerBadge();
+        if (BuildConfig.DEBUG) {
+            updateServerBadge();
+        } else {
+            serverUrlBadge.setVisibility(View.GONE);
+        }
         root.addView(serverUrlBadge);
 
         usernameInput = new EditText(this);
         usernameInput.setHint("Tourist Username");
-        usernameInput.setText("tourist1");
+        if (BuildConfig.DEBUG) {
+            usernameInput.setText("tourist1");
+        }
         root.addView(usernameInput);
 
         passwordInput = new EditText(this);
         passwordInput.setHint("Password");
         passwordInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passwordInput.setText("Safar@123");
+        if (BuildConfig.DEBUG) {
+            passwordInput.setText("Safar@123");
+        }
         root.addView(passwordInput);
 
         signInButton = new Button(this);
@@ -69,10 +79,12 @@ public class LoginActivity extends AppCompatActivity {
         signInButton.setOnClickListener(v -> performLogin());
         root.addView(signInButton);
 
-        Button switchServerBtn = new Button(this);
-        switchServerBtn.setText("5-Sec Hotspot / LAN Server URL Switcher");
-        switchServerBtn.setOnClickListener(v -> showLanUrlDialog());
-        root.addView(switchServerBtn);
+        if (BuildConfig.DEBUG) {
+            Button switchServerBtn = new Button(this);
+            switchServerBtn.setText("5-Sec Hotspot / LAN Server URL Switcher");
+            switchServerBtn.setOnClickListener(v -> showLanUrlDialog());
+            root.addView(switchServerBtn);
+        }
 
         setContentView(root);
     }
@@ -123,7 +135,7 @@ public class LoginActivity extends AppCompatActivity {
                     @Override
                     public void onFailure(Call<SafarApiService.LoginResponse> call, Throwable t) {
                         signInButton.setEnabled(true);
-                        Toast.makeText(LoginActivity.this, "Cannot reach " + sessionManager.getBaseUrl() + ": " + t.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(LoginActivity.this, "Network error during sign-in: " + t.getMessage(), Toast.LENGTH_LONG).show();
                     }
                 });
     }

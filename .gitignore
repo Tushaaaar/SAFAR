@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.*.example
 web/.env
 web/.env.*
 !web/.env.example
@@ -9,7 +10,12 @@ web/.env.*
 *.key
 *.jks
 *.keystore
+android/keystore.properties
 google-services.json
+
+# Member hand-off bundles (shared out-of-band, never committed)
+M[0-9]_*_Day*/
+*.zip
 
 # Local Planning, AI Agent Rules & Personal Team Docs (shared privately)
 _archive/

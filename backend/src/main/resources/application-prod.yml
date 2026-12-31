@@ -1,0 +1,56 @@
+server:
+  forward-headers-strategy: native
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration
+    clean-disabled: true
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+safar:
+  cors:
+    allowed-origin-patterns: ${SAFAR_CORS_ORIGIN_PATTERNS}
+  auth:
+    cookie-same-site: ${SAFAR_COOKIE_SAMESITE:Strict}
+  jwt:
+    secret: ${JWT_SECRET}
+  crypto:
+    aes-key: ${DOC_AES_KEY}
+    blind-index-secret: ${DOC_BLIND_INDEX_SECRET}
+    qr-hmac-secret: ${QR_HMAC_SECRET}
+  payment:
+    mode: razorpay
+    sandbox-allowed: false
+    razorpay-key-id: ${RAZORPAY_KEY_ID}
+    razorpay-key-secret: ${RAZORPAY_KEY_SECRET}
+    razorpay-webhook-secret: ${RAZORPAY_WEBHOOK_SECRET}
+  uploads:
+    dir: ${SAFAR_UPLOADS_DIR:/data/uploads}

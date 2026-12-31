@@ -1,0 +1,39 @@
+name: SAFAR Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "GHCR image tag (commit SHA or main) to deploy"
+        required: true
+        default: "main"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync production compose, contracts, and ops scripts
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          source: "docker-compose.prod.yml,contracts/package.json,contracts/package-lock.json,contracts/hardhat.config.js,contracts/contracts,contracts/scripts,scripts"
+          target: /opt/safar
+
+      - name: Pull SHA images, apply rolling restart, and run smoke verification
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            set -eu
+            cd /opt/safar
+            sed -i "s/^SAFAR_IMAGE_TAG=.*/SAFAR_IMAGE_TAG=${{ inputs.image_tag }}/" .env.prod
+            docker compose -f docker-compose.prod.yml --env-file .env.prod pull backend web
+            docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+            sh scripts/smoke-prod.sh "$(grep ^SAFAR_DOMAIN= .env.prod | cut -d= -f2)"
