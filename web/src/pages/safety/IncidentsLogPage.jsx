@@ -3,6 +3,7 @@ import { fetchSafetyIncidents } from '../../api/safetyApi';
 import { createSafetyRiskZone, fetchSafetyRiskZones } from '../../api/tripApi';
 import IncidentDrawer from '../../components/IncidentDrawer';
 import StatusBadge from '../../components/StatusBadge';
+import { emitToast } from '../../components/ToastHost';
 
 const PRESET_SOHRA_POLYGON = [
   { lat: 25.295, lng: 91.71 },
@@ -10,6 +11,8 @@ const PRESET_SOHRA_POLYGON = [
   { lat: 25.325, lng: 91.745 },
   { lat: 25.325, lng: 91.71 },
 ];
+
+const CRITICAL_TYPES = new Set(['SOS_POLICE', 'SOS_AMBULANCE', 'SILENT_DISTRESS', 'PIN_LOCKOUT_ALERT']);
 
 export default function IncidentsLogPage() {
   const [filterMode, setFilterMode] = useState('ACTIVE');
@@ -53,29 +56,61 @@ export default function IncidentsLogPage() {
         severity: zoneSeverity,
         boundary: PRESET_SOHRA_POLYGON,
       });
-      setMessage(`Published active PostGIS risk geofence: ${created.name} (${created.severity}).`);
+      const msg = `Published active PostGIS risk geofence: ${created.name} (${created.severity}).`;
+      setMessage(msg);
+      emitToast(msg);
       await loadAll();
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Could not publish risk zone');
+      const errMsg = err?.response?.data?.message || err?.message || 'Could not publish risk zone';
+      setError(errMsg);
+      emitToast(errMsg, 'danger');
     }
   };
 
+  const criticalCount = incidents.filter((i) => CRITICAL_TYPES.has(i.type)).length;
+
   return (
     <div className="page-shell">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+      <div className="workspace-hero">
         <div>
-          <h2 style={{ margin: 0 }}>Safety Incidents Register &amp; PostGIS Risk Geofences</h2>
-          <span style={{ color: 'var(--muted)', fontSize: '0.88rem' }}>
-            Click any incident row to verify Dual-PIN (`P12`), inspect append-only `incident_events` (`P14`), or dispatch patrol units.
-          </span>
+          <div className="eyebrow">STATE TOURIST POLICE · APPEND-ONLY INCIDENT REGISTER &amp; GEOFENCES</div>
+          <h2 style={{ margin: 0 }}>Safety Incidents Register &amp; PostGIS Hazard Zones</h2>
+          <div style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: '0.2rem' }}>
+            Inspect any case row to perform Officer Dual-PIN verification (`P12`), audit immutable `incident_events` (`P14`), or publish a live SRID 4326 hazard geofence.
+          </div>
         </div>
         <div className="pill-tabs" style={{ marginBottom: 0 }}>
-          <button type="button" className={filterMode === 'ACTIVE' ? 'pill-tab active' : 'pill-tab'} onClick={() => setFilterMode('ACTIVE')}>
+          <button
+            type="button"
+            className={filterMode === 'ACTIVE' ? 'pill-tab active' : 'pill-tab'}
+            onClick={() => setFilterMode('ACTIVE')}
+          >
             Active Queue
           </button>
-          <button type="button" className={filterMode === 'ALL' ? 'pill-tab active' : 'pill-tab'} onClick={() => setFilterMode('ALL')}>
+          <button
+            type="button"
+            className={filterMode === 'ALL' ? 'pill-tab active' : 'pill-tab'}
+            onClick={() => setFilterMode('ALL')}
+          >
             Full History
           </button>
+        </div>
+      </div>
+
+      <div className="kpi-strip">
+        <div className="kpi-card">
+          <div className="kpi-label">Cases in {filterMode === 'ACTIVE' ? 'Active Queue' : 'History'}</div>
+          <div className="kpi-value">{incidents.length}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Critical SOS / Silent Coercion</div>
+          <div className="kpi-value" style={{ color: criticalCount > 0 ? 'var(--danger)' : 'var(--ok)' }}>
+            {criticalCount}
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Active PostGIS Hazard Polygons</div>
+          <div className="kpi-value" style={{ color: 'var(--warn)' }}>{zones.length}</div>
         </div>
       </div>
 
@@ -87,25 +122,25 @@ export default function IncidentsLogPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Created</th>
-                <th>Type</th>
+                <th>Timestamp</th>
+                <th>Incident Type</th>
                 <th>Severity</th>
-                <th>Status</th>
-                <th>Tourist</th>
-                <th>Driver Phone</th>
-                <th>Summary</th>
-                <th>Action</th>
+                <th>Case Status</th>
+                <th>Tourist Identity</th>
+                <th>Driver Contact</th>
+                <th>Trigger Summary</th>
+                <th>Dossier</th>
               </tr>
             </thead>
             <tbody>
               {incidents.map((inc) => (
                 <tr key={inc.incidentId}>
-                  <td>{inc.createdAt ? new Date(inc.createdAt).toLocaleTimeString() : '—'}</td>
+                  <td className="mono">{inc.createdAt ? new Date(inc.createdAt).toLocaleTimeString() : '—'}</td>
                   <td><StatusBadge status={inc.type} /></td>
-                  <td>{inc.severity}</td>
+                  <td className="mono">{inc.severity}</td>
                   <td><StatusBadge status={inc.status} /></td>
                   <td>{inc.touristName || '—'} (<code>{inc.touristCode || '—'}</code>)</td>
-                  <td>{inc.driverPhone || '—'}</td>
+                  <td className="mono">{inc.driverPhone || '—'}</td>
                   <td>{inc.summaryNote || '—'}</td>
                   <td>
                     <button
@@ -139,14 +174,15 @@ export default function IncidentsLogPage() {
 
       <div className="grid-2" style={{ marginTop: '1.25rem' }}>
         <div className="card">
+          <div className="eyebrow">ACTIVE CORRIDOR POLYGONS</div>
           <h3 style={{ marginTop: 0 }}>Active PostGIS Risk Zones ({zones.length})</h3>
           <div style={{ display: 'grid', gap: '0.6rem' }}>
             {zones.map((z) => (
               <div
                 key={z.id}
                 style={{
-                  padding: '0.75rem',
-                  borderRadius: '0.55rem',
+                  padding: '0.8rem',
+                  borderRadius: '0.6rem',
                   border: '1px solid var(--border)',
                   background: 'var(--surface-alt)',
                   display: 'flex',
@@ -156,7 +192,7 @@ export default function IncidentsLogPage() {
               >
                 <div>
                   <div style={{ fontWeight: 700 }}>{z.name}</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                  <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
                     {z.boundary?.length || 0}-vertex SRID 4326 polygon
                   </div>
                 </div>
@@ -167,14 +203,15 @@ export default function IncidentsLogPage() {
         </div>
 
         <div className="card">
+          <div className="eyebrow">BROADCAST GEOFENCE</div>
           <h3 style={{ marginTop: 0 }}>Publish New Hazard Geofence Polygon</h3>
-          <form onSubmit={handleCreateZone} style={{ display: 'grid', gap: '0.8rem' }}>
+          <form onSubmit={handleCreateZone} style={{ display: 'grid', gap: '0.85rem' }}>
             <div>
               <label className="label">Hazard Zone Name</label>
               <input className="input" value={zoneName} onChange={(e) => setZoneName(e.target.value)} required />
             </div>
             <div>
-              <label className="label">Severity</label>
+              <label className="label">Advisory Severity</label>
               <select className="select" value={zoneSeverity} onChange={(e) => setZoneSeverity(e.target.value)}>
                 <option value="HIGH">HIGH (Landslide / Flash Flood)</option>
                 <option value="MEDIUM">MEDIUM (Dense Fog / Night Advisory)</option>
