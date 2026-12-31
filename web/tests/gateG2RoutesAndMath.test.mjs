@@ -24,6 +24,8 @@ const REQUIRED_12_PAGES = [
 
 const REQUIRED_COMPONENTS = [
   'components/PaymentCheckoutModal.jsx',
+  'components/QrCameraScanner.jsx',
+  'components/ToastHost.jsx',
   'components/RouteLayer.jsx',
   'components/RiskZoneLayer.jsx',
   'components/IncidentDrawer.jsx',
@@ -31,7 +33,7 @@ const REQUIRED_COMPONENTS = [
   'components/SafetyScoreWidget.jsx',
 ];
 
-test('all 12 Gate G2 web pages and 6 shared components exist and are non-stub implementations', () => {
+test('all 12 Gate G2 web pages and 8 shared studio components exist and are non-stub implementations', () => {
   for (const rel of [...REQUIRED_12_PAGES, ...REQUIRED_COMPONENTS]) {
     const full = path.join(webSrc, rel);
     assert.ok(fs.existsSync(full), `Missing required Gate G2 file: ${rel}`);
@@ -40,8 +42,9 @@ test('all 12 Gate G2 web pages and 6 shared components exist and are non-stub im
   }
 });
 
-test('money formatting, sandbox payment proof token, and revenue projection math are exact', async () => {
+test('money formatting, sandbox payment proof token, revenue projection math, and 6-persona routing are exact', async () => {
   const mod = await import('../src/utils/moneyAndProjection.js');
+  const personaMod = await import('../src/utils/personaWorkspaces.js');
 
   assert.equal(mod.formatInrFromPaise(400_000), '₹4,000.00');
   assert.equal(mod.formatInrFromPaise(170_680), '₹1,706.80');
@@ -63,9 +66,30 @@ test('money formatting, sandbox payment proof token, and revenue projection math
   assert.equal(proj.monthlyGstInr, 864_000);
   assert.equal(proj.monthlyTcsInr, 200_000);
   assert.equal(proj.monthlyOperatorNetInr, 34_136_000);
+
+  // 6 distinct persona home routes & route authorization checks
+  assert.equal(personaMod.resolveHomeRouteForUser({ role: 'TOURIST', subRole: null }), '/tourist/explore');
+  assert.equal(personaMod.resolveHomeRouteForUser({ role: 'SAFETY', subRole: 'BOOTH' }), '/safety/booth');
+  assert.equal(personaMod.resolveHomeRouteForUser({ role: 'SAFETY', subRole: 'POLICE' }), '/safety/map');
+  assert.equal(personaMod.resolveHomeRouteForUser({ role: 'OPERATOR', subRole: 'HOTEL' }), '/operator/verify');
+  assert.equal(personaMod.resolveHomeRouteForUser({ role: 'OPERATOR', subRole: 'CAB' }), '/operator/trips');
+  assert.equal(personaMod.resolveHomeRouteForUser({ role: 'OPERATOR', subRole: 'BIKE' }), '/operator/verify');
+
+  assert.equal(personaMod.isPersonaAllowedOnRoute({ role: 'SAFETY', subRole: 'BOOTH' }, '/safety/revenue'), false);
+  assert.equal(personaMod.isPersonaAllowedOnRoute({ role: 'SAFETY', subRole: 'POLICE' }, '/safety/booth'), false);
+  assert.equal(personaMod.isPersonaAllowedOnRoute({ role: 'OPERATOR', subRole: 'HOTEL' }, '/operator/trips'), false);
+  assert.equal(personaMod.isPersonaAllowedOnRoute({ role: 'OPERATOR', subRole: 'CAB' }, '/operator/form3/SAFAR-2026-0001'), false);
+  assert.equal(personaMod.isPersonaAllowedOnRoute({ role: 'OPERATOR', subRole: 'BIKE' }, '/operator/trips'), false);
 });
 
-test('key proof surfaces exist in Gate G2 UI components (QR SVG, Coercion Script, Printable Invoice, Blockchain Badge)', () => {
+test('key proof & studio workspace surfaces exist (data-workspace tokens, html5-qrcode webcam, QR SVG, Coercion Script, Printable Invoice, Blockchain Badge)', () => {
+  const css = fs.readFileSync(path.join(webSrc, 'styles.css'), 'utf8');
+  assert.match(css, /data-workspace="POLICE"/);
+  assert.match(css, /data-workspace="TOURIST"/);
+
+  const scanner = fs.readFileSync(path.join(webSrc, 'components/QrCameraScanner.jsx'), 'utf8');
+  assert.match(scanner, /Html5Qrcode/);
+
   const booth = fs.readFileSync(path.join(webSrc, 'pages/safety/BoothIssuePage.jsx'), 'utf8');
   assert.match(booth, /QRCodeSVG/);
 
