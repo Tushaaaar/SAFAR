@@ -86,6 +86,20 @@ public class MarketplaceService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported listing category: " + category);
         }
 
+        String orgCategory = org.getCategory() != null ? org.getCategory().trim().toUpperCase(Locale.ROOT) : "";
+        boolean categoryPermitted = switch (orgCategory) {
+            case "HOTEL" -> "HOTEL".equals(category) || "TOUR".equals(category);
+            case "CAB" -> "CAB".equals(category);
+            case "BIKE" -> "BIKE".equals(category);
+            default -> true;
+        };
+        if (!categoryPermitted) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Operator organization (" + orgCategory + ") is not permitted to publish " + category + " listings"
+            );
+        }
+
         Point point = null;
         if (request.lat() != null && request.lng() != null) {
             point = GEOMETRY_FACTORY.createPoint(new Coordinate(request.lng(), request.lat()));
