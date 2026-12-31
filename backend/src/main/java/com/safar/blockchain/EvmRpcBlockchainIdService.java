@@ -1,5 +1,6 @@
 package com.safar.blockchain;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
@@ -26,16 +27,26 @@ public class EvmRpcBlockchainIdService implements BlockchainIdService {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final String contractAddress;
     private final String deployerAddress;
+    private final EvmRawTransactionSigner rawSigner;
     private final Map<String, String> knownTxHashes = new ConcurrentHashMap<>();
 
+    public EvmRpcBlockchainIdService(String rpcUrl, String contractAddress, String deployerAddress) {
+        this(rpcUrl, contractAddress, deployerAddress, "");
+    }
+
+    @Autowired
     public EvmRpcBlockchainIdService(
             @Value("${safar.blockchain.rpc-url:http://127.0.0.1:8545}") String rpcUrl,
-            @Value("${safar.blockchain.contract-address:0x5FbDB2315678afecb367f032d93F642f64180aa}") String contractAddress,
-            @Value("${safar.blockchain.deployer-address:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb9226}") String deployerAddress
+            @Value("${safar.blockchain.contract-address:0x5FbDB2315678afecb367f032d93F642f64180aa3}") String contractAddress,
+            @Value("${safar.blockchain.deployer-address:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266}") String deployerAddress,
+            @Value("${safar.blockchain.signer-private-key:}") String signerPrivateKey
     ) {
         this.restClient = RestClient.builder().baseUrl(rpcUrl).build();
         this.contractAddress = contractAddress;
-        this.deployerAddress = deployerAddress;
+        this.rawSigner = (signerPrivateKey != null && !signerPrivateKey.isBlank())
+                ? new EvmRawTransactionSigner(signerPrivateKey)
+                : null;
+        this.deployerAddress = this.rawSigner != null ? this.rawSigner.senderAddress() : deployerAddress;
     }
 
     @Override
@@ -48,7 +59,7 @@ public class EvmRpcBlockchainIdService implements BlockchainIdService {
         String callData = SEL_REGISTER_ID + idHash + recHash + expWord;
 
         String txHash = sendTransaction(callData);
-        knownTxHashes.put(touristCode.trim(), txHash);
+        putBoundedTxHash(touristCode.trim(), txHash);
         return txHash;
     }
 
@@ -59,7 +70,7 @@ public class EvmRpcBlockchainIdService implements BlockchainIdService {
         String callData = SEL_REVOKE_ID + idHash;
 
         String txHash = sendTransaction(callData);
-        knownTxHashes.put(touristCode.trim(), txHash);
+        putBoundedTxHash(touristCode.trim(), txHash);
         return txHash;
     }
 
@@ -94,7 +105,16 @@ public class EvmRpcBlockchainIdService implements BlockchainIdService {
         );
     }
 
-    private String sendTransaction(String callData) {
+    private synchronized String sendTransaction(String callData) {
+        if (rawSigner != null) {
+            long chainId = parseHexQuantity(rpcCall("eth_chainId", List.of()));
+            long nonce = parseHexQuantity(rpcCall("eth_getTransactionCount", List.of(rawSigner.senderAddress(), "pending")));
+            long gasPrice = Math.max(1_000_000_000L, parseHexQuantity(rpcCall("eth_gasPrice", List.of())));
+            String signedRawHex = rawSigner.signEip155Transaction(
+                    chainId, nonce, gasPrice, 300_000L, contractAddress, callData
+            );
+            return rpcCall("eth_sendRawTransaction", List.of(signedRawHex));
+        }
         Map<String, Object> txObj = Map.of(
                 "from", deployerAddress,
                 "to", contractAddress,
@@ -125,20 +145,34 @@ public class EvmRpcBlockchainIdService implements BlockchainIdService {
                 .retrieve()
                 .body(String.class);
         if (responseBody == null || responseBody.isBlank()) {
-            throw new IllegalStateException("Empty JSON-RPC response from Hardhat node for " + method);
+            throw new IllegalStateException("Empty JSON-RPC response from EVM node for " + method);
         }
         JsonNode root = jsonMapper.readTree(responseBody);
         JsonNode err = root.get("error");
         if (err != null && !err.isNull()) {
             JsonNode msg = err.get("message");
             throw new IllegalStateException("EVM JSON-RPC error on " + method + ": "
-                    + (msg != null ? msg.asText() : err.toString()));
+                    + (msg != null ? msg.asString("") : err.toString()));
         }
         JsonNode result = root.get("result");
         if (result == null || result.isNull()) {
             throw new IllegalStateException("Missing JSON-RPC result on " + method);
         }
-        return result.asText();
+        return result.asString("");
+    }
+
+    private void putBoundedTxHash(String code, String txHash) {
+        if (knownTxHashes.size() >= 10_000) {
+            knownTxHashes.clear();
+        }
+        knownTxHashes.put(code, txHash);
+    }
+
+    private static long parseHexQuantity(String hex) {
+        String clean = (hex != null && (hex.startsWith("0x") || hex.startsWith("0X")))
+                ? hex.substring(2)
+                : (hex != null ? hex : "0");
+        return clean.isEmpty() ? 0L : Long.parseUnsignedLong(clean, 16);
     }
 
     private static boolean wordToBoolean(String word64) {

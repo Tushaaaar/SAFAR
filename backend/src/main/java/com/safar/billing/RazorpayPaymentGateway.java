@@ -6,8 +6,11 @@ import com.razorpay.RazorpayException;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -22,12 +25,24 @@ public class RazorpayPaymentGateway {
     private final byte[] razorpaySecretBytes;
     private final boolean liveRazorpayConfigured;
     private final SandboxPaymentGateway sandboxGateway;
+    private final boolean sandboxAllowed;
 
+    public RazorpayPaymentGateway(
+            String configuredMode,
+            String razorpayKeyId,
+            String razorpayKeySecret,
+            SandboxPaymentGateway sandboxGateway
+    ) {
+        this(configuredMode, razorpayKeyId, razorpayKeySecret, sandboxGateway, true);
+    }
+
+    @Autowired
     public RazorpayPaymentGateway(
             @Value("${safar.payment.mode:razorpay}") String configuredMode,
             @Value("${safar.payment.razorpay-key-id:}") String razorpayKeyId,
             @Value("${safar.payment.razorpay-key-secret:}") String razorpayKeySecret,
-            SandboxPaymentGateway sandboxGateway
+            SandboxPaymentGateway sandboxGateway,
+            @Value("${safar.payment.sandbox-allowed:true}") boolean sandboxAllowed
     ) {
         this.configuredMode = configuredMode != null ? configuredMode.trim() : "razorpay";
         this.razorpayKeyId = razorpayKeyId != null ? razorpayKeyId.trim() : "";
@@ -37,10 +52,12 @@ public class RazorpayPaymentGateway {
                 && this.razorpayKeyId.startsWith("rzp_")
                 && !secret.isEmpty();
         this.sandboxGateway = sandboxGateway;
+        this.sandboxAllowed = sandboxAllowed;
     }
 
     public PaymentOrderView createOrder(UUID bookingId, long amountPaise, String bookingCode) {
         if (!liveRazorpayConfigured) {
+            requireSandboxAllowed("Razorpay keys are not configured");
             return sandboxGateway.createOrder(bookingId, amountPaise);
         }
         try {
@@ -58,6 +75,10 @@ public class RazorpayPaymentGateway {
             String gatewayOrderId = order.get("id");
             return new PaymentOrderView("RAZORPAY", razorpayKeyId, gatewayOrderId, amountPaise, "INR");
         } catch (RazorpayException ex) {
+            if (!sandboxAllowed) {
+                log.error("Razorpay order creation failed: {}", ex.getMessage());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Payment gateway temporarily unavailable");
+            }
             log.warn("Razorpay API unreachable ({}), automatically falling back to offline SANDBOX gateway", ex.getMessage());
             return sandboxGateway.createOrder(bookingId, amountPaise);
         }
@@ -65,12 +86,18 @@ public class RazorpayPaymentGateway {
 
     public boolean verifySignature(String gatewayMode, String orderId, String paymentId, String signature) {
         if ("SANDBOX".equalsIgnoreCase(gatewayMode)) {
-            return sandboxGateway.verifySignature(orderId, paymentId, signature);
+            return sandboxAllowed && sandboxGateway.verifySignature(orderId, paymentId, signature);
         }
         if (orderId == null || paymentId == null || signature == null || signature.isBlank() || razorpaySecretBytes.length == 0) {
             return false;
         }
         String expectedHex = SandboxPaymentGateway.computeHmacHex(razorpaySecretBytes, orderId + "|" + paymentId);
         return SandboxPaymentGateway.constantTimeEquals(expectedHex, signature.trim().toLowerCase());
+    }
+
+    private void requireSandboxAllowed(String reason) {
+        if (!sandboxAllowed) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Payment gateway misconfigured: " + reason);
+        }
     }
 }

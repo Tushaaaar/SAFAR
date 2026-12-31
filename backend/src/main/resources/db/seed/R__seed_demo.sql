@@ -1,5 +1,5 @@
 -- seed-revision: 3
--- SAFAR v3.3 Repeatable Deterministic Demo Seed (Guarded per table for out-of-order Flyway merges)
+-- SAFAR v3.3 Repeatable Deterministic Demo Seed (Loaded ONLY outside prod via classpath:db/seed)
 
 DO $$
 BEGIN
